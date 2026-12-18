@@ -664,6 +664,7 @@
   }
 
   tabHooks.portfolio = () => document.dispatchEvent(new CustomEvent('tl-show-portfolio'));
+  tabHooks.live = () => document.dispatchEvent(new CustomEvent('tl-show-live'));
   window.TLApp = {
     S, persist, toast, loadSeries, loadRaw, metaOf, getStrategy, allStrategies, lockForward, lockForwardPortfolio, savePortfolioSetup, confirmBtn,
     loadUniverse, pfSyms, pfRange, pfBenchmarks, taxRates, debounce, showTab, get manifest() { return manifest; }, isoToDay,
