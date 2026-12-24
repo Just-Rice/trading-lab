@@ -1,4 +1,4 @@
-/* Portfolio bot tab: hold a mix of funds, or rotate between them, and test it fairly. */
+/* The portfolio half of the Test page: hold a mix of funds, or rotate between them, and test it fairly. */
 (function () {
   'use strict';
   const A = window.TLApp;
@@ -19,7 +19,7 @@
   const getPf = (id) => allPf().find(p => p.id === id);
   const nameOf = (sym) => { const m = A.metaOf(sym); return m ? m.n : sym; };
 
-  let current = null, stale = true, pfResult = null, worker = null, chart = null, stripRedraw = null;
+  let current = null, stale = true, pfResult = null, worker = null, chart = null, stripRedraw = null, stripTheme = null;
 
   /* ---------- controls ---------- */
   function fillSelect() {
@@ -28,21 +28,23 @@
     const g0 = h('optgroup', { label: 'Boost with leverage (riskier)' }), g1 = h('optgroup', { label: 'Mixes and rotation' });
     TL.PORTFOLIOS.forEach(p => (p.mode === 'leverage' ? g0 : g1).append(h('option', { value: p.id }, p.name)));
     sel.append(g1, g0);
-    if (S.portfolios.length) { const g2 = h('optgroup', { label: 'My portfolios' }); S.portfolios.forEach(p => g2.append(h('option', { value: p.id }, p.name))); sel.append(g2); }
+    if (S.portfolios.length) { const g2 = h('optgroup', { label: 'My robots' }); S.portfolios.forEach(p => g2.append(h('option', { value: p.id }, p.name))); sel.append(g2); }
     sel.value = getPf(S.pf.stratId) ? S.pf.stratId : 'pf-balanced';
   }
   function useStrategy(st, id) {
     S.pf.stratId = id || st.id; S.pf.strat = TL.clone(st);
-    A.persist(); pfResult = null; hideExam();
+    A.persist(); dropExam();
     fillSelect(); renderControls(); refresh();
   }
 
   function renderControls() {
     const st = S.pf.strat;
     $('pDesc').textContent = st.desc || describe(st);
+    // A fixed mix has nothing to search, so don't offer the exam.
+    $('pRun').classList.toggle('hidden', st.mode === 'fixed'); $('pFixedNote').classList.toggle('hidden', st.mode !== 'fixed');
     const ed = $('pEditor');
     ed.innerHTML = '';
-    const changed = () => { st.desc = ''; $('pDesc').textContent = describe(st); A.persist(); pfResult = null; hideExam(); debouncedRefresh(); };
+    const changed = () => { st.desc = ''; $('pDesc').textContent = describe(st); A.persist(); dropExam(); debouncedRefresh(); };
 
     const name = h('input', { value: st.name, 'aria-label': 'Portfolio name' });
     name.oninput = () => { st.name = name.value; A.persist(); };
@@ -150,9 +152,9 @@
     }
     more.append(h('label', { class: 'fld' }, h('span', {}, 'Rebalance'), reb));
     if (st.mode !== 'fixed') {
-      more.append(h('p', { class: 'hint' }, 'Settings the tuner may change (tick to allow):'));
+      more.append(h('p', { class: 'hint' }, 'Settings the search may change (tick to allow):'));
       const dials = h('div', { class: 'dials' });
-      dialsEditor(dials, relevantDials(st), { onChange: () => { A.persist(); debouncedRefresh(); }, editableLabels: false, allowDelete: false, rerender: renderControls });
+      dialsEditor(dials, relevantDials(st), { onChange: () => { A.persist(); dropExam(); debouncedRefresh(); }, editableLabels: false, allowDelete: false, rerender: renderControls });
       more.append(dials);
     }
     ed.append(more);
@@ -190,9 +192,9 @@
     ed.append(h('p', { class: 'hint' }, 'The trend switch only checks closing prices, so a sudden crash can hit first. The trigger sells the stock positions the moment the price is a set % below the previous close. It helped hugely on Black Monday 1987 and in March 2020, but on 6 May 2010 (the "Flash Crash") it sold at the bottom of a 10% plunge that recovered within minutes. It is off by default because the evidence is mixed.'));
     if (g > 0) ed.append(num('guard', 'Trigger when it falls this much in a day (%)', 1, 1, 15), num('cool', 'Then wait this many days before boosting again', 5, 0, 60));
     ed.append(h('p', { class: 'hint' }, 'It checks every day. It holds the boost while the S&P 500 is above its average by more than the buffer, and moves to T-bills (BIL) once it falls below by more than the buffer.'));
-    const more = h('details', { class: 'fold' }, h('summary', {}, 'Settings the tuner may change'));
+    const more = h('details', { class: 'fold' }, h('summary', {}, 'Settings the search may change'));
     const dials = h('div', { class: 'dials' });
-    dialsEditor(dials, relevantDials(st), { onChange: () => { A.persist(); debouncedRefresh(); }, editableLabels: false, allowDelete: false, rerender: renderControls });
+    dialsEditor(dials, relevantDials(st), { onChange: () => { A.persist(); dropExam(); debouncedRefresh(); }, editableLabels: false, allowDelete: false, rerender: renderControls });
     more.append(dials); ed.append(more);
   }
   // Numbers in the rotation rules live in dials, so the tuner can use them too.
@@ -232,8 +234,8 @@
   async function refresh() {
     stale = false;
     const st = S.pf.strat;
-    if (!st.assets.length) { $('pResults').innerHTML = '<div class="card"><p class="hint">Pick at least one fund.</p></div>'; return; }
     try {
+      if (!st.assets.length) throw new Error('Pick at least one fund, under "Change what it holds".');
       const U = await A.loadUniverse(A.pfSyms(st));
       const r = A.pfRange(U, st);
       if (!r) throw new Error('That period is too short for this portfolio. Pick more years, or funds with a longer history.');
@@ -241,52 +243,50 @@
       const res = TL.backtestPortfolio(U, st, opt);
       const bench = A.pfBenchmarks(U, res.from, res.to, opt.capital, opt.fee, opt.slip);
       current = { U, res, bench, st };
+      showParts(true);
       renderResults();
-    } catch (e) { A.toast(e.message); }
+    } catch (e) { current = null; showParts(false); A.failed('portfolio', $('pResults'), e); }
   }
+  function showParts(on) { for (const id of ['pResults', 'pFolds']) $(id).classList.toggle('hidden', !on); }
   const debouncedRefresh = A.debounce(refresh, 300);
 
   function renderResults() {
-    const { U, res, bench, st } = current, m = res.metrics, b = bench.spy.metrics, c6 = bench.sixty ? bench.sixty.metrics : null, cap = S.market.capital;
+    const { U, res, bench, st } = current, m = res.metrics, b = bench.spy.metrics, c6 = bench.sixty ? bench.sixty.metrics : null;
     const BN = bench.label === 'the US market' ? 'US market' : 'S&amp;P 500';
-    const el = $('pResults');
-    const splitNote = pfResult ? ' The shaded part of the chart is the exam years.' : '';
-    el.innerHTML = `<div class="card results">
-      <div class="res-head"><h2>${esc(st.name)}</h2><span class="sub">${fmt.date(U.cal.t[res.from])} – ${fmt.date(U.cal.t[res.to])} · ${m.years.toFixed(1)} years</span></div>
-      ${lateStart(st, U, res.from)}${simNote(st)}
-      <p class="summary-line">Over ${m.years.toFixed(0)} years, this portfolio turned ${fmt.money(cap)} into <b class="${m.final >= b.final ? 'up' : 'down'}">${fmt.money(m.final)}</b>. Just holding ${esc(bench.label)} would have made ${fmt.money(b.final)}${c6 ? `, and a classic 60/40 mix ${fmt.money(c6.final)}` : ''}. Its worst drop was ${fmt.pctPlain(m.maxDD, 0)} (${BN}: ${fmt.pctPlain(b.maxDD, 0)}).${S.market.tax && S.market.tax.on ? ` <span class="muted">All figures are after estimated tax.</span>` : ''}</p>
-      <div class="tiles main">
-        ${tile('Money at the end', fmt.money(m.final), `${BN}: ${fmt.money(b.final)}`, m.final >= b.final)}
-        ${tile('Growth per year', fmt.pct(m.cagr), `${BN}: ${fmt.pct(b.cagr)}`, m.cagr >= b.cagr)}
-        ${tile('Worst drop', fmt.pctPlain(m.maxDD), `${BN}: ${fmt.pctPlain(b.maxDD)}`, m.maxDD <= b.maxDD)}
-      </div>
-      <details class="fold more-numbers"><summary>More numbers</summary><div class="tiles">
-        ${tile('Smoothness (Sharpe ratio)', fmt.num(m.sharpe), `${BN}: ${fmt.num(b.sharpe)}${c6 ? ` · 60/40: ${fmt.num(c6.sharpe)}` : ''}`, m.sharpe >= b.sharpe)}
-        ${c6 ? tile('60/40 mix, per year', fmt.pct(c6.cagr), `Worst drop ${fmt.pctPlain(c6.maxDD)}`, null) : ''}
-        ${m.taxPaid ? tile('Estimated tax paid', fmt.money(m.taxPaid), `${BN} (sold at the end): ${fmt.money(b.taxPaid)}`, m.taxPaid <= b.taxPaid) : ''}
-        ${tile('Orders placed', String(m.trades), `About ${(m.trades / m.years).toFixed(0)} a year`, null)}
-        ${tile('Money traded per year', fmt.pctPlain(m.turnover, 0), 'Of the starting money', null)}
-        ${st.mode === 'leverage' && (TL.val(st, st.guard) || 0) > 0 ? tile('Crash trigger fired', String(m.guardHits), 'Times it sold during a sharp fall', null) : ''}
+    A.setHero('portfolio', { final: m.final, hold: b.final, dd: m.maxDD, holdDD: b.maxDD, trades: m.trades, fromDay: U.cal.t[res.from], toDay: U.cal.t[res.to] });
+    // Leave open what was open, so changing a setting doesn't close what you were reading.
+    const open = new Set([...$('pFolds').querySelectorAll('details[open]')].map(d => d.id));
+    $('pResults').innerHTML = `
+      <div class="fig-key"><span class="robot"><i>${esc(A.shortName(st))}</i> <b>${fmt.money(m.final)}</b></span><span class="hold">Just the ${BN} <b>${fmt.money(b.final)}</b></span>${c6 ? `<span class="third">A 60/40 mix <b>${fmt.money(c6.final)}</b></span>` : ''}<span class="when">${fmt.date(U.cal.t[res.from])} to ${fmt.date(U.cal.t[res.to])}</span></div>
+      <div class="fig"><div class="chart chart-hero" id="pChart"></div></div>
+      ${lateStart(st, U, res.from)}${simNote(st)}${S.market.tax && S.market.tax.on ? '<p class="hint">All figures are after estimated tax.</p>' : ''}`;
+    $('pFolds').innerHTML = `
+      <details class="fold" id="pFoldHolds"><summary>What it holds, now and before</summary>
+        <div class="holdings" id="pNow"></div>
+        <p class="hint" id="pNowNote"></p>
+        <div class="legend" id="pStripLegend"></div>
+        <div class="heat-wrap"><canvas class="alloc-strip" id="pStrip" height="120"></canvas><div class="tip hidden" id="pTip"></div></div>
+      </details>
+      <details class="fold" id="pFoldLog"><summary>Every rebalance</summary><div class="tbl-wrap" id="pLog"></div></details>
+      <details class="fold" id="pFoldMore"><summary>More numbers</summary><div class="stats">
+        ${stat('Growth a year', fmt.pct(m.cagr), `${BN} ${fmt.pct(b.cagr)}${c6 ? `, 60/40 ${fmt.pct(c6.cagr)}` : ''}`)}
+        ${stat('Worst drop', fmt.pctPlain(m.maxDD), `${BN} ${fmt.pctPlain(b.maxDD)}${c6 ? `, 60/40 ${fmt.pctPlain(c6.maxDD)}` : ''}`)}
+        ${stat('Smoothness (Sharpe ratio)', fmt.num(m.sharpe), `${BN} ${fmt.num(b.sharpe)}${c6 ? `, 60/40 ${fmt.num(c6.sharpe)}` : ''}`)}
+        ${m.taxPaid ? stat('Estimated tax paid', fmt.money(m.taxPaid), `${BN}, sold at the end: ${fmt.money(b.taxPaid)}`) : ''}
+        ${stat('Orders placed', String(m.trades), `about ${(m.trades / m.years).toFixed(0)} a year`)}
+        ${stat('Money traded per year', fmt.pctPlain(m.turnover, 0), 'of the starting money')}
+        ${st.mode === 'leverage' && (TL.val(st, st.guard) || 0) > 0 ? stat('Crash trigger fired', String(m.guardHits), 'times it sold during a sharp fall') : ''}
       </div></details>
-      <div class="chart-label">Your money vs ${c6 ? 'the S&amp;P 500 and a 60/40 mix' : 'the whole US market'}</div>
-      <div class="legend" id="pLegend"></div>
-      <div class="chart chart-md" id="pChart"></div>
-      <div class="chart-label">What it held over time</div>
-      <div class="legend" id="pStripLegend"></div>
-      <div class="heat-wrap"><canvas class="alloc-strip" id="pStrip" height="120"></canvas><div class="tip hidden" id="pTip"></div></div>
-      <div class="chart-label">What it would hold now</div>
-      <div class="holdings" id="pNow"></div>
-      <p class="hint" id="pNowNote"></p>
-      <details class="fold"><summary>Every rebalance</summary><div class="tbl-wrap" id="pLog"></div></details>
-      <div id="pLuck"></div>
-      ${splitNote ? `<p class="hint">${splitNote}</p>` : ''}
-    </div>`;
+      <div id="pLuck"></div>`;
+    for (const d of $('pFolds').querySelectorAll('details')) d.open = open.has(d.id);
     // money chart
     if (chart) chart.dispose();
-    chart = lineChart($('pChart'), $('pLegend'));
+    chart = lineChart($('pChart'));
     const pts = (eq) => Array.from(eq, (v, i) => ({ time: T(U.cal.t[res.from + i]), value: v }));
-    chart.set([{ label: st.name, pts: pts(res.equity), color: '--s1' }, { label: c6 ? 'S&P 500 only' : 'US market only', pts: pts(bench.spy.equity), color: '--bench', dash: true }, ...(c6 ? [{ label: '60/40 mix', pts: pts(bench.sixty.equity), color: '--s2' }] : [])]);
-    drawStrip();
+    chart.set([...(c6 ? [{ label: '60/40 mix', pts: pts(bench.sixty.equity), color: '--s3', dash: true }] : []), { label: 'Holding', pts: pts(bench.spy.equity), color: '--bench' }, { label: st.name, pts: pts(res.equity), color: '--ink', width: 3 }]);
+    // The strip has no width while its section is closed.
+    $('pFoldHolds').addEventListener('toggle', () => { if ($('pFoldHolds').open) drawStrip(); });
+    if ($('pFoldHolds').open) drawStrip();
     luckPanel($('pLuck'), async () => {
       const raws = {}, bsym = U.calSym === 'USMKT' ? 'USMKT' : 'SPY';
       const need = [...new Set([U.calSym || 'SPY', bsym, ...st.assets, ...(st.safe && st.safe !== 'cash' ? [st.safe] : [])])];
@@ -319,7 +319,7 @@
     const late = st.assets.map(x => ({ x, i: U.idx[x] ? U.idx[x].findIndex(j => j >= TL.WARM) : -1 })).sort((a, b) => b.i - a.i)[0];
     return `<p class="hint">Starts in ${new Date(U.cal.t[from] * 864e5).getUTCFullYear()}, once every fund has a year of history. The newest fund is ${esc(late.x)} (${esc(nameOf(late.x))}).</p>`;
   }
-  const tile = (l, v, c, better) => `<div class="tile"><div class="lab">${l}</div><div class="val">${v}</div><div class="cmp">${c}${better == null ? '' : better ? ' · <span class="up">▲ ahead</span>' : ' · <span class="down">▼ behind</span>'}</div></div>`;
+  const stat = (l, v, c) => `<div class="stat"><span>${l}</span><b>${v}</b> <em>${c}</em></div>`;
 
   // Stacked bar of holdings between rebalances.
   function drawStrip() {
@@ -340,7 +340,7 @@
           g.fillStyle = colorFor(st, sym); g.fillRect(x0, y, Math.max(1, x1 - x0), w * H); y += w * H;
         }
       });
-      g.fillStyle = css('--muted'); g.font = '11px system-ui, sans-serif'; g.textBaseline = 'top';
+      g.fillStyle = css('--muted'); g.font = '11px "Schibsted Grotesk", system-ui, sans-serif'; g.textBaseline = 'top';
       let lastYear = null, lastX = -99;
       for (let i = res.from; i <= res.to; i++) {
         const yr = new Date(U.cal.t[i] * 864e5).getUTCFullYear();
@@ -359,66 +359,93 @@
     cv.onmouseleave = () => tip.classList.add('hidden');
     if (stripRedraw) window.removeEventListener('resize', stripRedraw);
     stripRedraw = draw; window.addEventListener('resize', draw);
-    document.addEventListener('tl-theme', draw, { once: true });
+    if (stripTheme) document.removeEventListener('tl-theme', stripTheme);
+    stripTheme = drawStrip; document.addEventListener('tl-theme', stripTheme);
   }
 
-  /* ---------- tuner + exam ---------- */
-  function hideExam() { const el = $('pExam'); el.className = 'card exam hidden'; el.innerHTML = ''; }
+  /* ---------- search + sealed exam ---------- */
+  function dropExam() {
+    stopTuner();
+    pfResult = null; $('pExam').className = 'exam hidden'; $('pExam').innerHTML = '';
+    $('pRun').textContent = 'Find better settings';
+    A.setExam('portfolio', false);
+  }
+  function stopTuner() {
+    if (!worker) return;
+    worker.terminate(); worker = null;
+    $('pProgress').classList.add('hidden'); $('pRun').textContent = 'Find better settings';
+  }
   async function runTuner() {
     const st = S.pf.strat;
-    if (st.mode === 'fixed') { A.toast('A fixed mix has no settings to tune. Switch "How it decides" to another option, or change the mix yourself.'); return; }
     const view = relevantDials(st);
-    if (!Object.values(view.params).some(d => d.tune)) { A.toast('Tick at least one setting under "More options" for the tuner to change.'); return; }
+    if (!Object.values(view.params).some(d => d.tune)) { A.toast('Tick at least one setting for the search to change, under "Change what it holds".'); return; }
     const U = await A.loadUniverse(A.pfSyms(st)), r = A.pfRange(U, st);
-    if (!r || r.to - r.from < 500) { A.toast('Pick more years: the tuner needs at least two years.'); return; }
+    if (!r || r.to - r.from < 500) { A.toast('Pick more years: it needs at least two.'); return; }
     const split = r.from + Math.floor((r.to - r.from) * S.auto.split / 100);
     const syms = A.pfSyms(st), raws = {};
     for (const x of syms) { const raw = await A.loadRaw(x); raws[x] = { s: raw.s, t: raw.t, o: raw.o, h: raw.h, l: raw.l, c: raw.c, v: raw.v }; }
     const strat = TL.clone(st); strat.params = TL.clone(view.params);
-    if (worker) worker.terminate();
+    stopTuner();
     worker = new Worker('js/tuner-worker.js');
     const prog = $('pProgress'), bar = prog.querySelector('i'), label = prog.querySelector('span');
-    prog.classList.remove('hidden'); bar.style.width = '0%'; label.textContent = 'Starting…'; $('pRun').disabled = true;
+    prog.classList.remove('hidden'); bar.style.width = '0%'; label.textContent = 'Starting…'; $('pRun').textContent = 'Stop searching';
     const goal = S.auto.goal;
     worker.onmessage = (e) => {
       const m = e.data;
-      if (m.type === 'progress') { bar.style.width = (m.done / m.total * 100).toFixed(0) + '%'; label.textContent = `Tried ${m.done} of ${m.total}`; return; }
-      $('pRun').disabled = false; prog.classList.add('hidden'); worker.terminate(); worker = null;
-      pfResult = { ...m, U, from: r.from, to: r.to, split, strat, goal, sel: 0 };
-      renderExam();
+      if (m.type === 'progress') { bar.style.width = (m.done / m.total * 100).toFixed(0) + '%'; label.textContent = `Tried ${m.done.toLocaleString()} of ${m.total.toLocaleString()} on the older years`; return; }
+      stopTuner();
+      if (!m.top.length) { A.toast('None of those settings could be scored. Try more years.'); return; }
+      pfResult = { ...m, U, from: r.from, to: r.to, split, strat, goal, pick: m.top[0], opened: false };
+      $('pRun').textContent = 'Go back to the exam';
+      renderExam(); A.setExam('portfolio', true);
+      if (S.tab !== 'portfolio') TLNotice.show({ title: `The search for ${A.shortName(strat)} is done.`, body: 'Its exam is still sealed.', actions: [{ label: 'See it', run: backToExam }] });
     };
-    worker.onerror = (e) => { $('pRun').disabled = false; prog.classList.add('hidden'); A.toast('The tuner hit an error: ' + (e.message || 'unknown')); };
+    worker.onerror = (e) => { stopTuner(); A.toast({ title: 'The search stopped with an error.', body: e.message || '', actions: [{ label: 'Try again', run: () => A.attempt(runTuner) }] }); };
     worker.postMessage({ type: 'tune-portfolio', key: syms.join(','), raws, strategy: strat, budget: S.auto.budget, goal,
       capital: S.market.capital, fee: S.market.fee, slip: S.market.slip, trainFrom: r.from, trainTo: split - 1, testFrom: split, testTo: r.to });
   }
+  const valuesText = (st, v) => Object.entries(v).map(([k, x]) => `${st.params[k] ? st.params[k].label : k}: ${x}`).join(' · ');
   function renderExam() {
-    const R = pfResult, el = $('pExam'), G = TL.GOALS[R.goal], cal = R.U.cal;
-    el.className = 'card exam';
-    if (!R.top.length) { el.innerHTML = '<p class="hint">No settings could be scored. Try more years.</p>'; return; }
-    const best = R.top[R.sel];
-    const bTrain = A.pfBenchmarks(R.U, R.from, R.split - 1, S.market.capital, S.market.fee, S.market.slip).spy.metrics;
-    const bTest = A.pfBenchmarks(R.U, R.split, R.to, S.market.capital, S.market.fee, S.market.slip).spy.metrics;
-    let cls, title, text;
-    if (best.test.cagr > 0 && G.get(best.test) >= G.get(bTest)) { cls = 'pass'; title = 'Passed the exam'; text = 'On years it never saw, these settings made money and beat just holding the S&P 500 on your goal.'; }
-    else if (best.test.cagr > 0) { cls = 'meh'; title = 'Made money, but the S&P 500 did better'; text = `On the exam years it grew ${fmt.pct(best.test.cagr)} a year; just holding the S&P 500 scored better on ${G.short}.`; }
-    else { cls = 'fail'; title = 'Failed the exam'; text = 'It lost money on the years it had not seen.'; }
-    const icon = { pass: '<path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>', meh: '<path d="M12 8v5m0 3.5v.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>', fail: '<path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>' }[cls];
-    const vals = (v) => Object.entries(v).map(([k, x]) => `${R.strat.params[k] ? R.strat.params[k].label : k}: ${x}`).join(' · ');
-    const row = (l, a, b, f, hi = true) => `<tr><th>${l}</th><td class="${(hi ? a > b : a < b) ? 'up' : 'down'}">${f(a)}</td><td>${f(b)}</td></tr>`;
-    const col = (name, when, m, bm) => `<div class="exam-col"><h3>${name}</h3><div class="when">${when}</div><table class="kv"><thead><tr><th></th><th>Portfolio</th><th>Just holding</th></tr></thead><tbody>
-      ${row('Growth per year', m.cagr, bm.cagr, fmt.pct)}${row('Worst drop', m.maxDD, bm.maxDD, (x) => fmt.pctPlain(x), false)}${row('Smoothness (Sharpe)', m.sharpe, bm.sharpe, fmt.num)}</tbody></table></div>`;
-    el.innerHTML = `<div class="verdict ${cls}"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><div><b>${title}</b><p>${text}</p></div></div>
-      <p class="hint">Settings: <b>${esc(vals(best.values))}</b>${R.sel ? ` (number ${R.sel + 1})` : ' (the best on the learning years)'}.</p>
-      <div class="exam-cols">${col('Learning years', `${fmt.date(cal.t[R.from])} – ${fmt.date(cal.t[R.split - 1])}`, best.train, bTrain)}${col('Exam years', `${fmt.date(cal.t[R.split])} – ${fmt.date(cal.t[R.to])} · never seen while tuning`, best.test, bTest)}</div>
-      <div class="btn-row"><button class="btn primary" data-act="use">Use these settings</button></div>
-      <details class="fold"><summary>Show the top ${R.top.length}</summary><div class="tbl-wrap"><table class="data"><thead><tr><th>#</th><th class="l">Settings</th><th>Learning score</th><th>Exam score</th><th>Exam growth / yr</th></tr></thead><tbody>
-      ${R.top.map((r, k) => `<tr class="pick${k === R.sel ? ' sel' : ''}" data-k="${k}"><td>${k + 1}</td><td class="l">${esc(vals(r.values))}</td><td>${G.fmt(r.score)}</td><td>${G.fmt(r.testScore)}</td><td class="${fmt.signClass(r.test.cagr)}">${fmt.pct(r.test.cagr)}</td></tr>`).join('')}
-      </tbody></table></div></details>`;
-    el.querySelectorAll('tr.pick').forEach(tr => tr.onclick = () => { R.sel = +tr.dataset.k; renderExam(); });
-    el.querySelector('[data-act=use]').onclick = () => {
-      for (const [k, v] of Object.entries(best.values)) if (S.pf.strat.params[k]) S.pf.strat.params[k].v = v;
-      A.persist(); renderControls(); refresh(); A.toast('Settings applied.');
-    };
+    const R = pfResult, { U, from, to, split } = R, m = S.market, o = { capital: m.capital, fee: m.fee, slip: m.slip };
+    const hold = (a, b) => A.pfBenchmarks(U, a, b, m.capital, m.fee, m.slip).spy;
+    TLExam.show($('pExam'), {
+      tried: R.tried, days: Array.from(U.cal.t).slice(from, to + 1), split: split - from, toNow: to === U.cal.n - 1,
+      robot: TL.backtestPortfolio(U, TL.withValues(R.strat, R.pick.values), { ...o, from, to }).equity, hold: hold(from, to).equity,
+      train: R.pick.train, trainHold: hold(from, split - 1).metrics, test: R.pick.test, testHold: hold(split, to).metrics,
+      original: TL.backtestPortfolio(U, R.strat, { ...o, from: split, to }).metrics,
+      settings: valuesText(R.strat, R.pick.values), opened: R.opened,
+      onOpen: () => { R.opened = true; }, onSeal: () => { R.opened = false; },
+      onClose: () => A.setExam('portfolio', false), onKeep: keepOriginal, onUse: useNew, more: examMore,
+    });
+  }
+  const backToExam = () => { A.showTab('portfolio'); renderExam(); A.setExam('portfolio', true); };
+  function withNew(values) {
+    const st = TL.clone(S.pf.strat);
+    for (const [k, v] of Object.entries(values)) if (st.params[k]) st.params[k].v = v;
+    return st;
+  }
+  function keepOriginal() {
+    const st = withNew(pfResult.pick.values);
+    delete st.builtin; st.id = A.newId('p'); st.name = `${A.shortName(st)}, new settings`;
+    const off = () => { S.portfolios = S.portfolios.filter(p => p.id !== st.id); changed(); }, changed = () => { A.persist(); fillSelect(); };
+    S.portfolios.push(st); changed(); A.setExam('portfolio', false);
+    TLNotice.show({ title: 'Kept the original settings.', body: `The new ones are in My robots as "${st.name}".`, actions: [{ label: 'Undo', run: () => { off(); backToExam(); } }] });
+  }
+  function useNew() {
+    const before = S.pf.strat, put = (st) => { S.pf.strat = st; A.persist(); renderControls(); refresh(); };
+    put(withNew(pfResult.pick.values)); A.setExam('portfolio', false);
+    TLNotice.show({ title: `${A.shortName(before)} now uses the new settings.`, body: valuesText(pfResult.strat, pfResult.pick.values), actions: [{ label: 'Undo', run: () => { put(before); backToExam(); } }] });
+  }
+  function examMore(el) {
+    const R = pfResult, G = TL.GOALS[R.goal];
+    el.innerHTML = `<details class="fold"><summary>The ${R.top.length} best, and how each did in the exam</summary>
+      <p class="hint">Scored on ${esc(G.short)}. If most of them do well in the exam, that is a better sign than one lucky winner. Pick a row to see its exam.</p>
+      <div class="tbl-wrap"><table class="data"><thead><tr><th>#</th><th class="l">Settings</th><th>Studied</th><th>Exam</th><th>Exam growth a year</th></tr></thead><tbody>
+      ${R.top.map((r, k) => `<tr class="pick${r === R.pick ? ' sel' : ''}"><td><button class="linky" aria-label="Show number ${k + 1}">${k + 1}</button></td><td class="l">${esc(valuesText(R.strat, r.values))}</td><td>${G.fmt(r.score)}</td><td>${G.fmt(r.testScore)}</td><td>${fmt.pct(r.test.cagr)}</td></tr>`).join('')}
+      </tbody></table></div></details>
+      <div class="btns"><button class="btn" data-do="again">Search again</button></div>`;
+    el.querySelectorAll('tr.pick').forEach((tr, k) => { tr.onclick = () => { R.pick = R.top[k]; renderExam(); $('pExam').scrollIntoView({ block: 'start' }); }; });
+    el.querySelector('[data-do=again]').onclick = () => { dropExam(); A.attempt(runTuner); };
   }
 
   /* ---------- boot ---------- */
@@ -426,24 +453,26 @@
     if (!S.pf.strat || !getPf(S.pf.stratId)) S.pf.strat = TL.clone(getPf(S.pf.stratId) || TL.PORTFOLIOS[0]);
     fillSelect(); renderControls();
     $('pStrat').onchange = () => useStrategy(getPf($('pStrat').value), $('pStrat').value);
-    $('pRun').onclick = runTuner;
+    $('pRun').onclick = () => { if (worker) stopTuner(); else if (pfResult) backToExam(); else A.attempt(runTuner); };
     $('pSaveAlgo').onclick = () => {
       const st = TL.clone(S.pf.strat), existing = S.portfolios.findIndex(p => p.id === S.pf.stratId);
       delete st.builtin;
-      if (existing >= 0) { S.portfolios[existing] = st; A.toast('Saved.'); }
+      if (existing >= 0) { const before = S.portfolios[existing]; S.portfolios[existing] = st; TLNotice.show({ title: `Saved your changes to "${st.name}".`, brief: true, actions: [{ label: 'Undo', run: () => { S.portfolios = S.portfolios.map(p => p.id === before.id ? before : p); useStrategy(before, before.id); } }] }); }
       else {
-        st.id = 'p' + Date.now().toString(36);
+        st.id = A.newId('p');
         if (TL.PORTFOLIOS.some(p => p.name === st.name)) st.name += ' (my version)';
         S.portfolios.push(st); S.pf.stratId = st.id; S.pf.strat = TL.clone(st);
-        A.toast('Saved to My portfolios.');
+        TLNotice.show({ title: `"${st.name}" is in My robots.`, brief: true, actions: [{ label: 'See it', run: () => A.showTab('saved') }] });
       }
       A.persist(); fillSelect(); renderControls(); document.dispatchEvent(new CustomEvent('tl-strategies'));
     };
     $('pSaveSetup').onclick = () => { if (current) A.savePortfolioSetup(S.pf.strat, current.U, current.res, current.bench); };
-    $('pLock').onclick = () => A.lockForwardPortfolio(S.pf.strat);
+    $('pLock').onclick = () => A.attempt(() => A.lockForwardPortfolio(S.pf.strat));
     document.addEventListener('tl-open-portfolio', (e) => useStrategy(e.detail, e.detail.id));
     document.addEventListener('tl-show-portfolio', () => { if (stale || !current) refresh(); });
-    document.addEventListener('tl-market', () => { stale = true; pfResult = null; hideExam(); if (S.tab === 'portfolio') refresh(); });
+    document.addEventListener('tl-market', () => { stale = true; dropExam(); if (S.tab === 'portfolio') refresh(); });
   }
+  // A saved portfolio was deleted or brought back somewhere else.
+  document.addEventListener('tl-strategies', () => { if (!A.ready || !S.pf.strat) return; if (!getPf(S.pf.stratId)) useStrategy(TL.PORTFOLIOS.find(p => p.id === 'pf-balanced')); else fillSelect(); });
   if (A.ready) boot(); else document.addEventListener('tl-ready', boot, { once: true });
 })();

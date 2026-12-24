@@ -3,8 +3,8 @@
 (function () {
   'use strict';
   const LWC = window.LightweightCharts;
-  const FALLBACK = { '--surface': '#1a1a19', '--muted': '#898781', '--grid': '#2c2c2a', '--axis': '#383835', '--ink': '#ffffff', '--ink-2': '#c3c2b7', '--bench': '#898781', '--good': '#0ca30c', '--bad': '#d03b3b', '--shade': 'rgba(57,135,229,.1)', '--surface-3': '#2e2e2b' };
-  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || FALLBACK[n] || '#3987e5';
+  const FALLBACK = { '--surface': '#ffffff', '--muted': '#5e5e69', '--grid': '#ececf0', '--axis': '#dcdce2', '--ink': '#14141a', '--ink-2': '#3a3a44', '--bench': '#8a8a96', '--good': '#14141a', '--bad': '#8a8a96', '--surface-3': '#ececf0' };
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || FALLBACK[n] || '#14141a';
   const SLOTS = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7', '--s8'];
   const registry = new Set();
 
@@ -22,14 +22,15 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------- chart base ---------- */
+  const FONT = '"Schibsted Grotesk", system-ui, sans-serif';
   function baseOptions() {
     return {
       autoSize: true,
-      layout: { background: { type: 'solid', color: css('--surface') }, textColor: css('--muted'), fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif', fontSize: 11 },
-      grid: { vertLines: { color: css('--grid') }, horzLines: { color: css('--grid') } },
-      rightPriceScale: { borderColor: css('--axis'), scaleMargins: { top: 0.08, bottom: 0.06 } },
+      layout: { background: { type: 'solid', color: css('--surface') }, textColor: css('--muted'), fontFamily: FONT, fontSize: 12 },
+      grid: { vertLines: { visible: false }, horzLines: { color: css('--grid') } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.06 } },
       timeScale: { borderColor: css('--axis'), rightOffset: 2, minBarSpacing: 0.05 },
-      crosshair: { mode: 0, vertLine: { color: css('--axis'), labelBackgroundColor: css('--ink-2') }, horzLine: { color: css('--axis'), labelBackgroundColor: css('--ink-2') } },
+      crosshair: { mode: 0, vertLine: { color: css('--axis'), labelBackgroundColor: css('--ink') }, horzLine: { color: css('--axis'), labelBackgroundColor: css('--ink') } },
       localization: { priceFormatter: (p) => p >= 1000 ? Math.round(p).toLocaleString('en-US') : p.toFixed(2) },
     };
   }
@@ -58,38 +59,76 @@
 
   /* ---------- results panel ---------- */
   const SPEEDS = [[5, 'Slow'], [20, 'Normal'], [60, 'Fast'], [250, 'Very fast']];
+  const monthYear = (day) => new Date(day * 86400000).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+  // Pins a short note to one day on a chart, just under the line it talks about.
+  function pinNote(chart, box, el) {
+    let at = null;
+    const place = () => {
+      if (!at) { el.hidden = true; return; }
+      const x = chart.timeScale().timeToCoordinate(at.time), y = at.series.priceToCoordinate(at.value);
+      el.hidden = x == null || y == null;
+      if (el.hidden) return;
+      const w = el.offsetWidth, room = chart.timeScale().width();
+      el.style.left = Math.max(0, x + 14 + w > room ? x - 14 - w : x + 14) + 'px';
+      el.style.top = Math.min(Math.max(0, y - 6), box.clientHeight - el.offsetHeight - 30) + 'px';
+    };
+    const later = () => requestAnimationFrame(place);
+    chart.timeScale().subscribeVisibleLogicalRangeChange(later);
+    new ResizeObserver(later).observe(box);
+    return (next) => { at = next; later(); };
+  }
+
+  // The deepest fall of a money curve: how far, and the day it bottomed.
+  function deepest(curve) {
+    let peak = curve[0], dd = 0, k = 0;
+    for (let i = 0; i < curve.length; i++) { if (curve[i] > peak) peak = curve[i]; const d = 1 - curve[i] / peak; if (d > dd) { dd = d; k = i; } }
+    return { k, dd: dd * 100 };
+  }
+  function fallAt(curve, k) { let peak = curve[0]; for (let i = 1; i <= k; i++) if (curve[i] > peak) peak = curve[i]; return (1 - curve[k] / peak) * 100; }
+
+  /* What the result means, in words. Money first, then what the ride was like. */
+  function meaning({ final, hold, dd, holdDD, trades }) {
+    if (trades === 0) return 'Its rules never said buy in these years, so the money just sat there. <b>Try more years, or looser rules.</b>';
+    const diff = final - hold, close = Math.abs(diff) < hold * 0.01, more = diff > 0;
+    const lead = close ? 'That is about the same as buying once and doing nothing.' : `That is ${fmt.money(Math.abs(diff))} ${more ? 'more' : 'less'} than buying once and doing nothing.`;
+    const a = fmt.pctPlain(dd, 0), b = fmt.pctPlain(holdDD, 0), safer = dd < holdDD - 3, rougher = dd > holdDD + 3;
+    if (safer) return `${lead} ${more || close ? `Your worst crash was smaller too: ${a}, not ${b}. <b>Now see if it lasts on years it hasn't studied.</b>` : `What you bought with it: your worst crash was ${a}, not ${b}. <b>Think of it as insurance.</b>`}`;
+    if (rougher) return `${lead} ${more ? `You paid for it in nerves: your worst crash was ${a}, not ${b}. <b>Bigger gains, bigger falls.</b>` : `And your worst crash was bigger: ${a}, not ${b}. <b>Doing nothing won on both counts.</b>`}`;
+    return `${lead} Your worst crash was about the same, ${a} against ${b}. ${more ? '<b>Now see if it lasts on years it hasn\'t studied.</b>' : '<b>Doing nothing was simpler.</b>'}`;
+  }
 
   class Results {
-    constructor(root) {
-      this.root = root;
+    // onResult gets the numbers for the big sentence at the top of the page.
+    constructor(root, onResult) {
+      this.root = root; this.onResult = onResult;
       root.innerHTML = `
-        <div class="card results">
-          <div class="res-head"><h2 class="r-title">Results</h2><span class="sub r-sub"></span></div>
-          <p class="summary-line r-summary"></p>
-          <div class="tiles main r-tiles"></div>
-          <details class="fold more-numbers"><summary>More numbers</summary><div class="tiles r-more"></div></details>
-          <div class="replay">
-            <button class="btn sm primary r-play" aria-label="Play replay">▶ Replay</button>
-            <label>Speed <select class="r-speed">${SPEEDS.map(([v, l]) => `<option value="${v}"${v === 20 ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-            <input type="range" class="r-scrub" min="0" max="1" value="1" aria-label="Replay position">
-            <span class="rp-read r-read"><span class="muted">Watch the robot trade day by day.</span></span>
-            <button class="btn sm ghost r-exit hidden">Show everything</button>
-          </div>
-          <div class="chart-tools">
-            <label class="check"><input type="checkbox" class="r-log" checked> Log scale</label><span class="help-dot" tabindex="0" role="note" aria-label="Log scale shows percentage moves at the same size, so a 10% move in 2003 looks as big as a 10% move in 2025." title="Log scale shows percentage moves at the same size, so a 10% move in 2003 looks as big as a 10% move in 2025." data-tip="Log scale shows percentage moves at the same size, so a 10% move in 2003 looks as big as a 10% move in 2025.">?</span>
-            <label class="check"><input type="checkbox" class="r-candles"> Candles</label>
-          </div>
-          <div class="chart-label">The price, with every buy and sell</div>
-          <div class="legend r-plegend"></div>
-          <div class="chart chart-lg r-pchart"></div>
-          <div class="chart-label">Your money vs just holding</div>
-          <div class="legend r-mlegend"></div>
-          <div class="chart chart-sm r-mchart"></div>
-          <details class="fold trades"><summary class="r-tsum">Every trade</summary><div class="tbl-wrap r-trades"></div></details>
+        <div class="results">
+          <div class="fig-key"><span class="robot"><i class="r-name"></i> <b class="r-eq"></b></span><span class="hold">Just holding <b class="r-bh"></b></span><span class="when r-when"></span></div>
+          <div class="fig"><div class="chart chart-hero r-mchart"></div><p class="fig-note" hidden></p></div>
+          <p class="hint r-notes"></p>
+          <details class="fold r-fold"><summary class="r-tsum">Every trade</summary>
+            <div class="replay">
+              <button class="btn primary r-play">Replay it day by day</button>
+              <label class="check">Speed <select class="r-speed">${SPEEDS.map(([v, l]) => `<option value="${v}"${v === 20 ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+              <input type="range" class="r-scrub" min="0" max="1" value="1" aria-label="Replay position">
+              <button class="btn r-exit hidden">Show everything</button>
+              <span class="rp-read r-read"></span>
+            </div>
+            <div class="legend r-plegend"></div>
+            <div class="chart chart-lg r-pchart"></div>
+            <div class="chart-tools">
+              <label class="check"><input type="checkbox" class="r-log" checked> Log scale</label>
+              <label class="check"><input type="checkbox" class="r-candles"> Candles</label>
+              <span class="hint">Log scale draws a 10% move the same size in 2003 and in 2025.</span>
+            </div>
+            <div class="r-trades"></div>
+          </details>
+          <details class="fold"><summary>More numbers</summary><div class="stats r-more"></div></details>
           <div class="r-luck"></div>
         </div>`;
       const q = (c) => root.querySelector(c);
-      this.el = { title: q('.r-title'), sub: q('.r-sub'), summary: q('.r-summary'), more: q('.r-more'), tiles: q('.r-tiles'), play: q('.r-play'), speed: q('.r-speed'), scrub: q('.r-scrub'), read: q('.r-read'), exit: q('.r-exit'), log: q('.r-log'), candles: q('.r-candles'), plegend: q('.r-plegend'), mlegend: q('.r-mlegend'), pchart: q('.r-pchart'), mchart: q('.r-mchart'), tsum: q('.r-tsum'), trades: q('.r-trades') };
+      this.el = { name: q('.r-name'), eq: q('.r-eq'), bh: q('.r-bh'), when: q('.r-when'), note: q('.fig-note'), notes: q('.r-notes'), fold: q('.r-fold'), more: q('.r-more'), play: q('.r-play'), speed: q('.r-speed'), scrub: q('.r-scrub'), read: q('.r-read'), exit: q('.r-exit'), log: q('.r-log'), candles: q('.r-candles'), plegend: q('.r-plegend'), pchart: q('.r-pchart'), mchart: q('.r-mchart'), tsum: q('.r-tsum'), trades: q('.r-trades') };
       this.replay = { on: false, playing: false, k: 0, raf: 0 };
       luckPanel(root.querySelector('.r-luck'), async () => {
         const c = this.ctx; if (!c) return null;
@@ -101,6 +140,8 @@
       this.el.scrub.oninput = () => { this.pause(); this.enterReplay(+this.el.scrub.value); };
       this.el.log.onchange = () => this.applyScale();
       this.el.candles.onchange = () => { if (this.data) { this.buildSeries(); this.fillAll(); } };
+      // The price chart has no size while its section is closed.
+      this.el.fold.addEventListener('toggle', () => { if (this.el.fold.open && this.pc && !this.replay.on) requestAnimationFrame(() => { this.setMarkers(this.data.markers.length, true); this.pc.chart.timeScale().fitContent(); }); });
     }
 
     ensureCharts() {
@@ -110,6 +151,7 @@
       syncCharts(this.pc.chart, this.mc.chart);
       this.pc.chart.subscribeCrosshairMove(p => this.onCross(p));
       this.mc.chart.subscribeCrosshairMove(p => this.onCross(p));
+      this.pin = pinNote(this.mc.chart, this.el.mchart, this.el.note);
     }
 
     render(ctx) {
@@ -119,11 +161,10 @@
       const opt = { from: ctx.from, to: ctx.to, capital: ctx.capital, fee: ctx.fee, slip: ctx.slip, tax: ctx.tax };
       const res = TL.backtest(s, strat, opt);
       const bh = TL.buyHoldCurve(s, res.from, res.to, ctx.capital);
-      const bhStats = TL.curveStats(bh, res.metrics.years);
+      const bhStats = TL.curveStats(bh, res.metrics.years, ctx.capital);
       this.res = res; this.bh = bh; this.bhStats = bhStats;
-      this.el.title.textContent = ctx.title || strat.name;
-      this.el.sub.textContent = `${s.sym} · ${fmt.date(s.t[res.from])} – ${fmt.date(s.t[res.to])} · ${res.metrics.years.toFixed(1)} years`;
-      this.renderTiles();
+      this.el.name.textContent = ctx.title || strat.name;
+      this.renderNumbers();
       this.prepareData();
       this.ensureCharts();
       this.buildSeries();
@@ -132,39 +173,51 @@
       return res;
     }
 
-    renderTiles() {
-      const m = this.res.metrics, b = this.bhStats, cap = this.ctx.capital, sym = this.ctx.series.sym;
-      const bhFinal = TL.afterTaxHold(cap * (1 + b.totalReturn / 100), cap, m.years, this.ctx.tax);
-      const bhCagr = (Math.pow(bhFinal / cap, 1 / m.years) - 1) * 100;
-      const ahead = m.final >= bhFinal;
-      const meta = window.TLApp && TLApp.metaOf(sym);
-      this.el.summary.innerHTML = `Over ${m.years.toFixed(0)} years, this robot turned ${fmt.money(cap)} into <b class="${ahead ? 'up' : 'down'}">${fmt.money(m.final)}</b>. Just holding ${sym === 'USMKT' ? 'the US market' : esc(sym)} would have made ${fmt.money(bhFinal)}. Its worst drop was ${fmt.pctPlain(m.maxDD, 0)} (holding: ${fmt.pctPlain(b.maxDD, 0)}).${this.ctx.tax ? ` <span class="muted">After estimated tax: the robot paid ${fmt.money(m.taxPaid)}; holding is taxed once at the end.</span>` : ''}${meta && meta.closeOnly ? ` <span class="muted">This long-history series has one price a day, so trades happen at the next day's close.</span>` : ''}`;
-      const vs = (bb, better) => `<div class="cmp">Just holding: ${bb}${better == null ? '' : better ? ' · <span class="up">▲ robot ahead</span>' : ' · <span class="down">▼ robot behind</span>'}</div>`;
-      const tile = ([l, v, c]) => `<div class="tile"><div class="lab">${l}</div><div class="val">${v}</div>${c}</div>`;
-      this.el.tiles.innerHTML = [
-        ['Money at the end', fmt.money(m.final), vs(fmt.money(bhFinal), ahead)],
-        ['Growth per year', fmt.pct(m.cagr), vs(fmt.pct(bhCagr), m.cagr > bhCagr)],
-        ['Worst drop', fmt.pctPlain(m.maxDD), vs(fmt.pctPlain(b.maxDD), m.maxDD < b.maxDD)],
-      ].map(tile).join('');
+    renderNumbers() {
+      const m = this.res.metrics, b = this.bhStats, cap = this.ctx.capital, s = this.ctx.series;
+      this.holdFinal = TL.afterTaxHold(cap * (1 + b.totalReturn / 100), cap, m.years, this.ctx.tax);
+      const bhCagr = (Math.pow(this.holdFinal / cap, 1 / m.years) - 1) * 100;
+      const meta = window.TLApp && TLApp.metaOf(s.sym), notes = [];
+      if (this.ctx.tax) notes.push(`These totals are after estimated tax. The robot paid ${fmt.money(m.taxPaid)}; holding is taxed once at the end.`);
+      if (meta && meta.closeOnly) notes.push("This long-history series has one price a day, so trades happen at the next day's close.");
+      this.el.notes.textContent = notes.join(' ');
+      if (this.onResult) this.onResult({ final: m.final, hold: this.holdFinal, dd: m.maxDD, holdDD: b.maxDD, trades: m.trades, fromDay: s.t[this.res.from], toDay: s.t[this.res.to] });
+      const stat = ([l, v, c]) => `<div class="stat"><span>${l}</span><b>${v}</b> <em>${c}</em></div>`;
       this.el.more.innerHTML = [
-        ['Smoothness (Sharpe ratio)', fmt.num(m.sharpe), vs(fmt.num(b.sharpe), m.sharpe > b.sharpe) + '<div class="cmp">Growth divided by how bumpy the ride was. Higher is better.</div>'],
-        ['Trades', String(m.trades), `<div class="cmp">${m.trades ? fmt.pctPlain(m.winRate, 0) + ' of them made money' : 'No trades'}</div>`],
-        ['Time in the market', fmt.pctPlain(m.exposure, 0), `<div class="cmp">Average trade ${fmt.pct(m.avgTrade)}</div>`],
-      ].map(tile).join('');
+        ['Growth a year', fmt.pct(m.cagr), `holding ${fmt.pct(bhCagr)}`],
+        ['Worst drop', fmt.pctPlain(m.maxDD), `holding ${fmt.pctPlain(b.maxDD)}`],
+        ['Smoothness (Sharpe ratio)', fmt.num(m.sharpe), `holding ${fmt.num(b.sharpe)}. Higher is smoother.`],
+        ['Trades that made money', m.trades ? fmt.pctPlain(m.winRate, 0) : '–', m.trades ? `of ${m.trades}` : 'no trades'],
+        ['Time in the market', fmt.pctPlain(m.exposure, 0), 'of all days'],
+        ['Average trade', fmt.pct(m.avgTrade), 'after fees'],
+      ].map(stat).join('');
+      this.restKey();
+    }
+    // The key above the chart shows the final figures until you point at a day.
+    restKey() {
+      const s = this.ctx.series;
+      this.el.eq.textContent = fmt.money(this.res.metrics.final);
+      this.el.bh.textContent = fmt.money(this.holdFinal);
+      this.el.when.textContent = `${fmt.date(s.t[this.res.from])} to ${fmt.date(s.t[this.res.to])}`;
+    }
+    keyAt(i) {
+      const s = this.ctx.series;
+      this.el.eq.textContent = fmt.money(this.data.eq[i].value);
+      this.el.bh.textContent = fmt.money(this.data.bh[i].value);
+      this.el.when.textContent = fmt.date(s.t[this.res.from + i]);
     }
 
     prepareData() {
       const { series: s, strat } = this.ctx, res = this.res, from = res.from, to = res.to;
       const n = to - from + 1, times = new Array(n);
       for (let i = 0; i < n; i++) times[i] = T(s.t[from + i]);
-      const line = [], candles = [], eq = [], bh = [], shade = [];
+      const line = [], candles = [], eq = [], bh = [];
       for (let i = 0; i < n; i++) {
         const j = from + i;
         line.push({ time: times[i], value: s.close[j] });
         candles.push({ time: times[i], open: s.open[j], high: s.high[j], low: s.low[j], close: s.close[j] });
         eq.push({ time: times[i], value: res.equity[i] });
         bh.push({ time: times[i], value: this.bh[i] });
-        if (this.ctx.splitIdx != null) shade.push(j >= this.ctx.splitIdx ? { time: times[i], value: 1 } : { time: times[i] });
       }
       // Lines for any price-scale indicator used in the rules
       const seen = new Map();
@@ -177,14 +230,13 @@
         for (let i = 0; i < n; i++) { const v = arr[from + i]; pts.push(Number.isFinite(v) ? { time: times[i], value: v } : { time: times[i] }); }
         seen.set(key, { label: TL.describeOperand(strat, o), pts });
       }
-      const overlays = [...seen.values()];
-      const markers = [], few = res.trades.length <= 40;
+      const markers = [];
       for (const t of res.trades) {
-        markers.push({ time: T(s.t[t.entryIdx]), position: 'belowBar', shape: 'arrowUp', kind: 'buy', text: few ? 'Buy' : '' });
-        if (!t.open) markers.push({ time: T(s.t[t.exitIdx]), position: 'aboveBar', shape: 'arrowDown', kind: 'sell', text: few ? 'Sell' : '' });
+        markers.push({ time: T(s.t[t.entryIdx]), position: 'belowBar', shape: 'arrowUp', kind: 'buy', text: 'Buy' });
+        if (!t.open) markers.push({ time: T(s.t[t.exitIdx]), position: 'aboveBar', shape: 'arrowDown', kind: 'sell', text: 'Sell' });
       }
       markers.sort((a, b) => a.time - b.time);
-      this.data = { times, line, candles, eq, bh, shade, overlays, markers, n };
+      this.data = { times, line, candles, eq, bh, overlays: [...seen.values()], markers, n };
     }
 
     buildSeries() {
@@ -192,31 +244,27 @@
       for (const x of this.pSeries || []) pch.removeSeries(x);
       for (const x of this.mSeries || []) mch.removeSeries(x);
       const d = this.data, common = { priceLineVisible: false, lastValueVisible: false };
-      const shadeOpts = () => ({ priceScaleId: 'shade', lineColor: 'rgba(0,0,0,0)', topColor: css('--shade'), bottomColor: css('--shade'), lineWidth: 1, crosshairMarkerVisible: false, priceLineVisible: false, lastValueVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) });
-      this.shadeP = d.shade.length ? pch.addAreaSeries(shadeOpts()) : null;
-      this.shadeM = d.shade.length ? mch.addAreaSeries(shadeOpts()) : null;
-      if (this.shadeP) { pch.priceScale('shade').applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } }); mch.priceScale('shade').applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } }); }
       this.useCandles = this.el.candles.checked;
       this.priceS = this.useCandles
         ? pch.addCandlestickSeries({ ...common, upColor: css('--bench'), downColor: css('--ink-2'), borderVisible: false, wickUpColor: css('--bench'), wickDownColor: css('--ink-2') })
-        : pch.addLineSeries({ ...common, color: css('--ink-2'), lineWidth: 1.5, lastValueVisible: true, title: this.ctx.series.sym });
-      this.overS = d.overlays.map((o, k) => pch.addLineSeries({ ...common, color: css(SLOTS[k]), lineWidth: 2, crosshairMarkerVisible: false }));
-      this.eqS = mch.addLineSeries({ ...common, color: css('--s1'), lineWidth: 2, lastValueVisible: true, title: 'Robot' });
-      this.bhS = mch.addLineSeries({ ...common, color: css('--bench'), lineWidth: 2, lineStyle: 2, lastValueVisible: true, title: 'Buy & hold' });
-      this.pSeries = [this.shadeP, this.priceS, ...this.overS].filter(Boolean);
-      this.mSeries = [this.shadeM, this.eqS, this.bhS].filter(Boolean);
+        : pch.addLineSeries({ ...common, color: css('--ink-2'), lineWidth: 1.5 });
+      this.overS = d.overlays.map((o, k) => pch.addLineSeries({ ...common, color: css(SLOTS[k + 1]), lineWidth: 2, crosshairMarkerVisible: false }));
+      this.bhS = mch.addLineSeries({ ...common, color: css('--bench'), lineWidth: 2 });
+      this.eqS = mch.addLineSeries({ ...common, color: css('--ink'), lineWidth: 3 });
+      this.pSeries = [this.priceS, ...this.overS];
+      this.mSeries = [this.bhS, this.eqS];
       this.applyScale();
-      this.renderLegends();
+      this.renderLegend();
     }
 
     recolor() {
       if (!this.priceS) return;
       if (this.useCandles) this.priceS.applyOptions({ upColor: css('--bench'), downColor: css('--ink-2'), wickUpColor: css('--bench'), wickDownColor: css('--ink-2') });
       else this.priceS.applyOptions({ color: css('--ink-2') });
-      this.overS.forEach((x, k) => x.applyOptions({ color: css(SLOTS[k]) }));
-      this.eqS.applyOptions({ color: css('--s1') });
+      this.overS.forEach((x, k) => x.applyOptions({ color: css(SLOTS[k + 1]) }));
+      this.eqS.applyOptions({ color: css('--ink') });
       this.bhS.applyOptions({ color: css('--bench') });
-      if (this.shadeP) { const c = { topColor: css('--shade'), bottomColor: css('--shade') }; this.shadeP.applyOptions(c); this.shadeM.applyOptions(c); }
+      this.renderLegend();
       this.setMarkers(this.lastMarkerCount == null ? this.data.markers.length : this.lastMarkerCount, true);
     }
 
@@ -227,11 +275,17 @@
       this.mc.chart.priceScale('right').applyOptions({ mode });
     }
 
+    // Only write "Buy" or "Sell" next to an arrow when it has room to itself, so the words never pile up.
     markerObjs(count) {
-      const good = css('--good'), bad = css('--bad');
-      // "Buy"/"Sell" words pile on top of each other on narrow charts; keep just the arrows there.
-      const roomy = this.res.trades.length <= this.el.pchart.clientWidth / 20;
-      return this.data.markers.slice(0, count).map(m => ({ time: m.time, position: m.position, shape: m.shape, text: roomy ? m.text : '', color: m.kind === 'buy' ? good : bad }));
+      const good = css('--good'), bad = css('--bad'), d = this.data;
+      const perPx = d.n / Math.max(1, this.el.pchart.clientWidth - 60), last = { buy: -Infinity, sell: -Infinity };
+      const at = new Map(d.times.map((t, i) => [t, i]));
+      return d.markers.slice(0, count).map((m, k) => {
+        const i = at.get(m.time), next = d.markers.slice(k + 1).find(x => x.kind === m.kind);
+        const room = 44 * perPx, clear = i - last[m.kind] > room && (!next || at.get(next.time) - i > room);
+        last[m.kind] = i;
+        return { time: m.time, position: m.position, shape: m.shape, text: clear ? m.text : '', color: m.kind === 'buy' ? good : bad };
+      });
     }
     setMarkers(count, force) {
       if (!force && count === this.lastMarkerCount) return;
@@ -239,11 +293,18 @@
       this.priceS.setMarkers(this.markerObjs(count));
     }
 
-    fillAll() { this.fillTo(this.data.n - 1); this.pc.chart.timeScale().fitContent(); this.mc.chart.timeScale().fitContent(); }
+    fillAll() {
+      this.fillTo(this.data.n - 1);
+      this.pc.chart.timeScale().fitContent(); this.mc.chart.timeScale().fitContent();
+      // Point at the worst moment for holding: it is what the robot is for.
+      const w = deepest(this.bh), s = this.ctx.series, mine = fallAt(this.res.equity, w.k);
+      if (w.dd < 15) { this.pin(null); return; }
+      this.el.note.innerHTML = `${monthYear(s.t[this.res.from + w.k])}<br>Holding is down ${fmt.pctPlain(w.dd, 0)}.<br><b>The robot is down ${fmt.pctPlain(mine, 0)}.</b>`;
+      this.pin({ time: this.data.times[w.k], value: Math.min(this.bh[w.k], this.res.equity[w.k]), series: this.bhS });
+    }
 
     fillTo(k) {
       const d = this.data, sl = (a) => a.slice(0, k + 1);
-      if (this.shadeP) { this.shadeP.setData(sl(d.shade)); this.shadeM.setData(sl(d.shade)); }
       this.priceS.setData(sl(this.useCandles ? d.candles : d.line));
       this.overS.forEach((x, j) => x.setData(sl(d.overlays[j].pts)));
       this.eqS.setData(sl(d.eq)); this.bhS.setData(sl(d.bh));
@@ -254,7 +315,6 @@
 
     pushBar(k) {
       const d = this.data;
-      if (this.shadeP) { this.shadeP.update(d.shade[k]); this.shadeM.update(d.shade[k]); }
       this.priceS.update(this.useCandles ? d.candles[k] : d.line[k]);
       this.overS.forEach((x, j) => x.update(d.overlays[j].pts[k]));
       this.eqS.update(d.eq[k]); this.bhS.update(d.bh[k]);
@@ -263,37 +323,32 @@
       this.setMarkers(c);
     }
 
-    renderLegends() {
+    renderLegend() {
       const d = this.data;
-      const sw = (color, cls = '') => `<i class="sw ${cls}" style="color:${color}"></i>`;
+      const sw = (color) => `<i class="sw" style="color:${color}"></i>`;
       let p = `<span class="li">${sw(css('--ink-2'))}${esc(this.ctx.series.sym)} price</span>`;
-      d.overlays.forEach((o, k) => { p += `<span class="li">${sw(css(SLOTS[k]))}${esc(o.label)}</span>`; });
-      p += `<span class="li"><i class="sw mk buy"></i>Buy</span><span class="li"><i class="sw mk sell"></i>Sell</span>`;
-      if (d.shade.length) p += `<span class="li"><i class="sw shade"></i>Exam years</span>`;
-      p += `<span class="readout r-pread"></span>`;
+      d.overlays.forEach((o, k) => { p += `<span class="li">${sw(css(SLOTS[k + 1]))}${esc(o.label)}</span>`; });
+      p += `<span class="li"><i class="sw mk buy"></i>Buy</span><span class="li"><i class="sw mk sell"></i>Sell</span><span class="readout r-pread"></span>`;
       this.el.plegend.innerHTML = p;
-      this.el.mlegend.innerHTML = `<span class="li">${sw(css('--s1'))}Robot</span><span class="li">${sw(css('--bench'), 'dash')}Buy &amp; hold</span><span class="readout r-mread"></span>`;
     }
 
     onCross(p) {
-      const pr = this.root.querySelector('.r-pread'), mr = this.root.querySelector('.r-mread');
-      if (!pr || !mr) return;
-      if (!p || p.time == null) { pr.textContent = ''; mr.textContent = ''; return; }
-      const i = this.data.times.indexOf(p.time);
-      if (i < 0) return;
-      const j = this.res.from + i, s = this.ctx.series;
+      const pr = this.root.querySelector('.r-pread');
+      if (!pr || !this.data) return;
+      const i = p && p.time != null ? this.data.times.indexOf(p.time) : -1;
+      if (i < 0) { pr.textContent = ''; if (this.replay.on) this.keyAt(this.replay.k); else this.restKey(); return; }
+      const s = this.ctx.series, j = this.res.from + i;
       pr.textContent = `${fmt.date(s.t[j])} · ${fmt.price(s.close[j])}` + this.data.overlays.map(o => o.pts[i].value != null ? ` · ${fmt.price(o.pts[i].value)}` : '').join('');
-      const e = this.data.eq[i].value, b = this.data.bh[i].value;
-      mr.textContent = `Robot ${fmt.money(e)} · Buy & hold ${fmt.money(b)}`;
+      this.keyAt(i);
     }
 
     renderTrades() {
       const { series: s } = this.ctx, tr = this.res.trades;
-      this.el.tsum.textContent = `Every trade (${tr.length})`;
-      if (!tr.length) { this.el.trades.innerHTML = '<p class="hint" style="padding:10px">The rules never triggered a buy in this period.</p>'; return; }
-      this.el.trades.innerHTML = `<table class="data"><thead><tr><th>#</th><th class="l">Bought</th><th>Price</th><th class="l">Sold</th><th>Price</th><th class="l">Why it sold</th><th>Days</th><th>Result</th></tr></thead><tbody>${
+      this.el.tsum.textContent = tr.length === 1 ? 'Its one trade' : tr.length ? `All ${tr.length} trades` : 'No trades';
+      if (!tr.length) { this.el.trades.innerHTML = '<p class="hint">The rules never triggered a buy in this period.</p>'; return; }
+      this.el.trades.innerHTML = `<div class="tbl-wrap"><table class="data"><thead><tr><th>#</th><th class="l">Bought</th><th>Price</th><th class="l">Sold</th><th>Price</th><th class="l">Why it sold</th><th>Days</th><th>Result</th></tr></thead><tbody>${
         tr.map((t, k) => `<tr><td>${k + 1}</td><td class="l">${fmt.date(s.t[t.entryIdx])}</td><td>${fmt.price(t.entryPrice)}</td><td class="l">${t.open ? '<span class="muted">still holding</span>' : fmt.date(s.t[t.exitIdx])}</td><td>${fmt.price(t.exitPrice)}</td><td class="l">${t.open ? '–' : esc(t.why)}</td><td>${t.exitIdx - t.entryIdx}</td><td class="${fmt.signClass(t.ret)}">${fmt.pct(t.ret)}</td></tr>`).join('')
-      }</tbody></table>`;
+      }</tbody></table></div>`;
     }
 
     /* replay */
@@ -303,6 +358,7 @@
       if (!d) return;
       r.on = true;
       r.k = Math.max(0, Math.min(d.n - 1, k));
+      this.pin(null);
       this.el.exit.classList.remove('hidden');
       this.el.scrub.max = d.n - 1; this.el.scrub.value = r.k;
       this.fillTo(r.k);
@@ -314,7 +370,7 @@
       if (!d) return;
       if (!r.on || r.k >= d.n - 1) this.enterReplay(Math.min(d.n - 1, 20));
       r.playing = true; r.acc = 0; r.last = performance.now();
-      this.el.play.textContent = '❚❚ Pause';
+      this.el.play.textContent = 'Pause';
       const tick = (now) => {
         if (!r.playing) return;
         const speed = +this.el.speed.value;
@@ -330,16 +386,16 @@
       };
       r.raf = requestAnimationFrame(tick);
     }
-    pause() { const r = this.replay; r.playing = false; cancelAnimationFrame(r.raf); this.el.play.textContent = r.on && r.k < (this.data ? this.data.n - 1 : 0) ? '▶ Resume' : '▶ Replay'; }
+    pause() { const r = this.replay; r.playing = false; cancelAnimationFrame(r.raf); this.el.play.textContent = r.on && r.k < (this.data ? this.data.n - 1 : 0) ? 'Carry on' : 'Replay it day by day'; }
     exitReplay(silent) {
       const r = this.replay;
       this.pause();
       if (!r.on) return;
       r.on = false;
       this.el.exit.classList.add('hidden');
-      this.el.play.textContent = '▶ Replay';
-      this.el.read.innerHTML = '<span class="muted">Watch the robot trade day by day.</span>';
-      if (!silent && this.data) this.fillAll();
+      this.el.play.textContent = 'Replay it day by day';
+      this.el.read.textContent = '';
+      if (!silent && this.data) { this.fillAll(); this.restKey(); }
     }
     frame(k) {
       const win = 260;
@@ -347,9 +403,9 @@
     }
     updateRead(k) {
       const s = this.ctx.series, j = this.res.from + k;
-      const e = this.data.eq[k].value, b = this.data.bh[k].value;
       const holding = this.res.trades.find(t => t.entryIdx <= j && (t.open || t.exitIdx > j));
-      this.el.read.innerHTML = `${fmt.date(s.t[j])} · Robot ${fmt.money(e)} <span class="muted">vs buy &amp; hold ${fmt.money(b)} · ${holding ? 'holding the stock' : 'in cash'}</span>`;
+      this.el.read.innerHTML = `${fmt.date(s.t[j])}: robot ${fmt.money(this.data.eq[k].value)} <span class="muted">holding ${fmt.money(this.data.bh[k].value)}. It is ${holding ? 'invested' : 'in cash'}.</span>`;
+      this.keyAt(k);
     }
   }
 
@@ -399,15 +455,15 @@
     for (const v of h) { g.fillStyle = css('--bench'); g.beginPath(); g.arc(X(v), rowY.h + (rnd() - 0.5) * 16, 3, 0, 7); g.fill(); }
     g.globalAlpha = 1; g.strokeStyle = css('--ink'); g.lineWidth = 2;
     for (const [v, y] of [[q(f, 0.5), rowY.r], [q(h, 0.5), rowY.h]]) { g.beginPath(); g.moveTo(X(v), y - 12); g.lineTo(X(v), y + 12); g.stroke(); }
-    g.fillStyle = css('--muted'); g.font = '11px system-ui, sans-serif'; g.textBaseline = 'top';
+    g.fillStyle = css('--muted'); g.font = '11px ' + FONT; g.textBaseline = 'top';
     for (const v of [q(all, 0.02), q(all, 0.5), q(all, 0.98)]) g.fillText(fmt.money(v), Math.min(W - 60, Math.max(0, X(v) - 20)), 90);
   }
   function TL_rand(seed) { let a = seed; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; }
 
   /* ---------- heatmap ---------- */
   const RAMP = {
-    light: ['#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d366b'],
-    dark: ['#104281', '#184f95', '#256abf', '#2a78d6', '#5598e7', '#86b6ef', '#cde2fb'],
+    light: ['#e2e2e8', '#c6c6cf', '#a9a9b5', '#8a8a96', '#6a6a76', '#45454f', '#14141a'],
+    dark: ['#2c2c33', '#45454f', '#5e5e69', '#7c7c88', '#a3a3ae', '#cacad2', '#f4f4f6'],
   };
   function isDark() { return css('color-scheme') === 'dark' || getComputedStyle(document.documentElement).colorScheme === 'dark'; }
 
@@ -452,17 +508,17 @@
           g.lineWidth = 2.5; g.strokeStyle = css('--ink'); g.strokeRect(bx - 1, by - 1, cw + 1, cellH + 1);
         }
       }
-      g.fillStyle = css('--muted'); g.font = '11px system-ui, sans-serif';
+      g.fillStyle = css('--muted'); g.font = '11px ' + FONT;
       g.textAlign = 'center'; g.textBaseline = 'top';
       const xEvery = Math.ceil(xAxis.vals.length / Math.max(1, Math.floor((W - left) / 38)));
       xAxis.vals.forEach((v, i) => { if (i % xEvery === 0) g.fillText(String(v), left + i * cw + cw / 2, top + yAxis.vals.length * cellH + 4); });
-      g.fillStyle = css('--ink-2'); g.font = '600 11.5px system-ui, sans-serif';
+      g.fillStyle = css('--ink-2'); g.font = '600 11.5px ' + FONT;
       g.fillText(xAxis.label, left + (W - left - right) / 2, H - 15);
-      g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = css('--muted'); g.font = '11px system-ui, sans-serif';
+      g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = css('--muted'); g.font = '11px ' + FONT;
       const yEvery = Math.ceil(12 / cellH);
       yAxis.vals.forEach((v, i) => { if (i % yEvery === 0) g.fillText(String(v), left - 6, top + (yAxis.vals.length - 1 - i) * cellH + cellH / 2); });
       g.save(); g.translate(11, top + yAxis.vals.length * cellH / 2); g.rotate(-Math.PI / 2);
-      g.textAlign = 'center'; g.fillStyle = css('--ink-2'); g.font = '600 11.5px system-ui, sans-serif';
+      g.textAlign = 'center'; g.fillStyle = css('--ink-2'); g.font = '600 11.5px ' + FONT;
       g.fillText(yAxis.label, 0, 0); g.restore();
     }
     function hit(ev) {
@@ -503,7 +559,7 @@
       chart: h.chart,
       set(list, { log = true } = {}) {
         for (const l of lines) h.chart.removeSeries(l.s);
-        lines = list.map((x, k) => ({ ...x, k, s: h.chart.addLineSeries({ color: css(x.color || SLOTS[k]), lineWidth: 2, lineStyle: x.dash ? 2 : 0, priceLineVisible: false, lastValueVisible: true }) }));
+        lines = list.map((x, k) => ({ ...x, k, s: h.chart.addLineSeries({ color: css(x.color || SLOTS[k]), lineWidth: x.width || 2, lineStyle: x.dash ? 2 : 0, priceLineVisible: false, lastValueVisible: false }) }));
         lines.forEach(l => l.s.setData(l.pts));
         h.chart.priceScale('right').applyOptions({ mode: log ? 1 : 0 });
         h.chart.timeScale().fitContent();
@@ -515,5 +571,5 @@
     return api;
   }
 
-  window.TLCharts = { Results, heatmap, lineChart, makeChart, restyleAll, luckPanel, fmt, esc, css, SLOTS, T };
+  window.TLCharts = { Results, meaning, heatmap, lineChart, makeChart, restyleAll, luckPanel, fmt, esc, css, SLOTS, T };
 })();
