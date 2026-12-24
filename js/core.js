@@ -207,7 +207,7 @@
   const RECIPES = [
     {
       id: 'shield', builtin: true, name: 'Crash shield (researched)',
-      desc: 'Found by testing thousands of settings on 10 funds and checking them on years they never saw. It stays invested almost all the time and steps aside only when the price is well below its long-term average AND has just dropped sharply, then buys back quickly. Over 2000–2026 it earned about the same as holding with much smaller crashes, but it trailed holding in 2021–2026. See How it works.',
+      desc: 'Found by testing thousands of settings on 10 funds and checking them on years they never saw. It stays invested almost all the time and steps aside only when the price is well below its long-term average AND has just dropped sharply, then buys back quickly. Over 2000–2026 it earned about the same as holding with much smaller crashes, but it trailed holding in 2021–2026.',
       params: {
         trend: { label: 'Long-term average (days)', v: 200, min: 100, max: 300, step: 25, tune: true },
         below: { label: 'Sell line: price vs average (%)', v: -6, min: -12, max: -2, step: 1, tune: true },
@@ -525,16 +525,17 @@
     return out;
   }
 
-  // Drawdown and Sharpe for a buy & hold curve, for fair comparison.
-  function curveStats(curve, years) {
-    let peak = curve[0], mdd = 0, sum = 0, sum2 = 0;
+  // Drawdown and Sharpe for a buy & hold curve, for fair comparison. Pass the money it
+  // started with, or growth is measured from the first day's close instead of its open.
+  function curveStats(curve, years, start = curve[0]) {
+    let peak = Math.max(start, curve[0]), mdd = 1 - curve[0] / peak, sum = 0, sum2 = 0;
     for (let i = 1; i < curve.length; i++) {
       if (curve[i] > peak) peak = curve[i];
       mdd = Math.max(mdd, 1 - curve[i] / peak);
       const r = curve[i] / curve[i - 1] - 1; sum += r; sum2 += r * r;
     }
     const n = curve.length - 1, mean = n ? sum / n : 0, sd = n ? Math.sqrt(Math.max(0, sum2 / n - mean * mean)) : 0;
-    const total = curve[curve.length - 1] / curve[0];
+    const total = curve[curve.length - 1] / start;
     const cagr = (Math.pow(total, 1 / years) - 1) * 100;
     return { totalReturn: (total - 1) * 100, cagr, maxDD: mdd * 100, sharpe: sd ? mean / sd * Math.sqrt(252) : 0, calmar: mdd ? cagr / (mdd * 100) : cagr };
   }
@@ -917,7 +918,7 @@
       const alt = makeSeries(reshape(s, null, opt.from, blockOrder(opt.from, opt.to, block, rnd)));
       const r = backtest(alt, strat, { ...opt, record: false });
       const bhFinal = afterTaxHold(opt.capital * alt.close[opt.to] / alt.open[opt.from], opt.capital, r.metrics.years, opt.tax);
-      const bhDD = curveStats(buyHoldCurve(alt, opt.from, opt.to, opt.capital), r.metrics.years).maxDD;
+      const bhDD = curveStats(buyHoldCurve(alt, opt.from, opt.to, opt.capital), r.metrics.years, opt.capital).maxDD;
       out.push({ final: r.metrics.final, bhFinal, dd: r.metrics.maxDD, bhDD });
     }
     return out;

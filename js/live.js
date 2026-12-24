@@ -1,4 +1,4 @@
-/* Live tab: forward tests, live watch (pretend account or Alpaca practice account),
+/* Live page: Stop everything, forward tests, live watch (pretend account or Alpaca practice account),
  * the Alpaca account panel and the automatic daily bot. */
 (function () {
   'use strict';
@@ -21,6 +21,31 @@
     const hrs = Math.floor(ms / 3600000), mins = Math.round((ms % 3600000) / 60000);
     return hrs >= 24 ? `in ${Math.floor(hrs / 24)}d ${hrs % 24}h` : hrs ? `in ${hrs}h ${mins}m` : `in ${mins}m`;
   }
+
+  // Days the New York Stock Exchange is shut, so a holiday never looks like a missed run.
+  function holidays(y) {
+    const day = (m, d) => Math.floor(Date.UTC(y, m, d) / 864e5), wd = (x) => new Date(x * 864e5).getUTCDay();
+    const nth = (m, w, n) => { const f = day(m, 1); return f + (w - wd(f) + 7) % 7 + (n - 1) * 7; };
+    const lastMonday = (m) => { const l = day(m + 1, 0); return l - (wd(l) + 6) % 7; };
+    const seen = (x) => wd(x) === 6 ? x - 1 : wd(x) === 0 ? x + 1 : x; // Saturday holidays move to Friday, Sunday ones to Monday
+    const a = y % 19, b = Math.floor(y / 100), c = y % 100, h0 = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h0 - c % 4) % 7, m = Math.floor((a + 11 * h0 + 22 * l) / 451), q = h0 + l - 7 * m + 114;
+    const goodFriday = day(Math.floor(q / 31) - 1, q % 31 + 1) - 2, newYear = day(0, 1);
+    return [wd(newYear) === 6 ? null : seen(newYear), nth(0, 1, 3), nth(1, 1, 3), goodFriday, lastMonday(4), seen(day(5, 19)), seen(day(6, 4)), nth(8, 1, 1), nth(10, 4, 4), seen(day(11, 25))];
+  }
+  function isTradingDay(d) { const x = new Date(d * 864e5), w = x.getUTCDay(); return w > 0 && w < 6 && !holidays(x.getUTCFullYear()).includes(d); }
+  function nextTradingDay(d) { do d++; while (!isTradingDay(d)); return d; }
+
+  // The daily robot starts at 15:00 UTC (auto-trade.yml): 11am in New York in summer, 10am in winter.
+  const RUN_UTC = 15, RUN_GRACE = 100 * 60000; // GitHub often starts scheduled jobs late
+  const runAt = (day) => day * 864e5 + RUN_UTC * 3600000;
+  const nyTime = (ms) => new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(/\s/, '').toLowerCase();
+  const weekday = (day) => new Date(day * 864e5).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+  function nextRun(now = Date.now()) {
+    const today = todayDay(), day = isTradingDay(today) && now < runAt(today) ? today : nextTradingDay(today);
+    return { day, text: `${day === today ? 'today' : day === today + 1 ? 'tomorrow' : 'on ' + weekday(day)} at about ${nyTime(runAt(day))} New York time` };
+  }
+  const shortClock = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s/, '').toLowerCase();
 
   /* ---------- Alpaca keys ---------- */
   const KEYS = 'tradinglab.alpaca';
@@ -47,6 +72,7 @@
       pickDefaultSource();
       $('alpHelp').open = false;
       refreshAccount(); refreshClock();
+      if (stop) sellThere();
       return true;
     } catch (e) {
       alp = null;
@@ -66,7 +92,12 @@
       if (!k2.key || !k2.secret) { $('alpMsg').textContent = 'Paste both the Key ID and the secret key.'; return; }
       if (await connect(k2)) { storeKeys(k2, $('alpRemember').checked); A.toast('Connected to your Alpaca practice account.'); }
     };
-    $('alpForget').onclick = () => { storeKeys(null); alp = null; $('alpKey').value = ''; $('alpSecret').value = ''; setAlpStatus('Not connected'); $('acctBody').innerHTML = '<p class="hint">Connect your Alpaca key above to see your practice account.</p>'; A.toast('Keys removed from this browser.'); };
+    $('alpForget').onclick = () => {
+      const old = loadKeys(), kept = !!(old && localStorage.getItem(KEYS));
+      storeKeys(null); alp = null; $('alpKey').value = ''; $('alpSecret').value = ''; setAlpStatus('Not connected');
+      $('acctBody').innerHTML = '<p class="hint">Connect Alpaca above to see your practice account.</p>';
+      A.toast({ title: 'Your Alpaca keys are gone from this browser.', brief: true, actions: old ? [{ label: 'Undo', run: () => { storeKeys(old, kept); $('alpKey').value = old.key; $('alpSecret').value = old.secret; connect(old, true); } }] : [] });
+    };
   }
 
   /* ---------- Finnhub key (live prices) ---------- */
@@ -140,7 +171,12 @@
   async function renderForward() {
     const el = $('fwdList'), list = A.S.forward;
     fwdCharts.forEach(c => c.dispose()); fwdCharts = [];
-    if (!list.length) { el.innerHTML = '<p class="hint">No forward tests yet.</p>'; renderBotMaker(); return; }
+    if (!list.length) {
+      el.innerHTML = '';
+      el.append(h('div', { class: 'row' }, h('div', { class: 'row-text' }, h('b', {}, 'No forward tests yet'), h('span', { class: 'row-sub' }, 'Start one with Crash shield on the S&P 500, or press "Test it on days that haven\'t happened yet" under any result.')),
+        h('div', { class: 'btns' }, h('button', { class: 'btn', onclick: () => A.attempt(async () => { const x = await A.loadSeries('SPY'), m = A.S.market; A.lockForward({ series: x, strat: TL.clone(A.getStrategy('shield')), capital: m.capital, fee: m.fee, slip: m.slip }); }) }, 'Start one'))));
+      renderBotMaker(); return;
+    }
     el.innerHTML = '';
     for (const f of list) {
       const box = h('div', { class: 'fwd' });
@@ -158,14 +194,14 @@
     const spy = U.series.SPY, bh = (spy.close[U.idx.SPY[cal.n - 1]] / spy.close[U.idx.SPY[lockIdx]] - 1) * 100;
     const now = TL.decidePortfolio(U, f.strat).weights;
     const holds = Object.entries(now).filter(([, v]) => v > 0.0001).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k === 'cash' ? 'Cash' : k} ${(v * 100).toFixed(0)}%`).join(', ');
-    const nm = h('input', { value: f.name, 'aria-label': 'Forward test name', style: 'font-weight:700;width:min(100%,440px);padding:4px 6px' });
+    const nm = h('input', { class: 'name', value: f.name, 'aria-label': 'Forward test name' });
     nm.onchange = () => { f.name = nm.value; A.persist(); renderBotMaker(); };
-    box.append(h('div', { class: 'fwd-head' }, nm, h('span', { class: 'muted' }, `Portfolio · locked ${fmt.date(f.lockedDay)}`)));
+    box.append(h('div', { class: 'fwd-head' }, nm, h('span', { class: 'muted' }, `Portfolio · since ${fmt.date(f.lockedDay)}`)));
     const stats = h('div', { class: 'fwd-stats' });
-    stats.innerHTML = (days ? `<div>Trading days since lock<b>${days}</b></div>
-      <div>Portfolio since lock<b class="${fmt.signClass(ret)}">${fmt.pct(ret, 2)}</b></div>
-      <div>S&amp;P 500 since lock<b class="${fmt.signClass(bh)}">${fmt.pct(bh, 2)}</b></div>` : `<div>Status<b style="font-size:14px">Waiting for the first new trading day</b></div>`) +
-      `<div style="grid-column:span 2">Holds now<b style="font-size:14px">${esc(holds)}</b></div>`;
+    stats.innerHTML = (days ? `<div>Trading days so far<b>${days}</b></div>
+      <div>Portfolio<b class="${fmt.signClass(ret)}">${fmt.pct(ret, 2)}</b></div>
+      <div>S&amp;P 500<b class="${fmt.signClass(bh)}">${fmt.pct(bh, 2)}</b></div>` : `<div>Status<b>Waiting for the first new trading day</b></div>`) +
+      `<div style="grid-column:span 2">Holds now<b>${esc(holds)}</b></div>`;
     box.append(stats);
     if (days >= 2) {
       const leg = h('div', { class: 'legend' }), ch = h('div', { class: 'chart chart-sm' });
@@ -173,10 +209,10 @@
       const lc = lineChart(ch, leg); fwdCharts.push(lc);
       const a = [], b = [];
       for (let i = lockIdx; i < cal.n; i++) { a.push({ time: T(cal.t[i]), value: eq[i - from] / eqLock * f.capital }); b.push({ time: T(cal.t[i]), value: spy.close[U.idx.SPY[i]] / spy.close[U.idx.SPY[lockIdx]] * f.capital }); }
-      lc.set([{ label: 'Portfolio', pts: a, color: '--s1' }, { label: 'S&P 500 only', pts: b, color: '--bench', dash: true }], { log: false });
+      lc.set([{ label: 'Portfolio', pts: a, color: '--ink', width: 3 }, { label: 'S&P 500 only', pts: b, color: '--bench' }], { log: false });
     }
     box.append(h('div', { class: 'btns', style: 'margin-top:10px' },
-      A.confirmBtn('Remove', 'Sure?', () => { A.S.forward = A.S.forward.filter(x => x.id !== f.id); A.persist(); renderForward(); fillAlgoSelect(); }, 'btn sm danger')));
+      h('button', { class: 'btn', onclick: () => A.remove('forward', f.id) }, 'Delete')));
   }
   async function fillForward(box, f) {
     const s = await A.loadSeries(f.sym);
@@ -189,21 +225,21 @@
     const recent = res.trades.filter(t => t.entryIdx > lockIdx || (!t.open && t.exitIdx > lockIdx));
     const pos = res.openPos;
     const decision = TL.decide(s, f.strat, pos ? { entryIdx: pos.entryIdx, entryPrice: pos.entryPrice, peakHigh: pos.peakHigh, peakClose: pos.peakClose } : null);
-    const nm = h('input', { value: f.name, 'aria-label': 'Forward test name', style: 'font-weight:700;width:min(100%,440px);padding:4px 6px' });
+    const nm = h('input', { class: 'name', value: f.name, 'aria-label': 'Forward test name' });
     nm.onchange = () => { f.name = nm.value; A.persist(); renderBotMaker(); };
     const plan = decision.action === 'buy' ? '<b class="up">Buy</b> at the next open' : decision.action === 'sell' ? `<b class="down">Sell</b> at the next open (${esc(decision.why)})` : pos ? 'Keep holding' : 'Stay in cash';
-    box.append(h('div', { class: 'fwd-head' }, nm, h('span', { class: 'muted' }, `${f.sym} · locked ${fmt.date(f.lockedDay)}`)));
+    box.append(h('div', { class: 'fwd-head' }, nm, h('span', { class: 'muted' }, `${f.sym} · since ${fmt.date(f.lockedDay)}`)));
     const stats = h('div', { class: 'fwd-stats' });
     stats.innerHTML = days ? `
-      <div>Trading days since lock<b>${days}</b></div>
-      <div>Robot since lock<b class="${fmt.signClass(ret)}">${fmt.pct(ret, 2)}</b></div>
-      <div>Just holding since lock<b class="${fmt.signClass(bh)}">${fmt.pct(bh, 2)}</b></div>
-      <div>Trades since lock<b>${recent.length}</b></div>
+      <div>Trading days so far<b>${days}</b></div>
+      <div>Robot<b class="${fmt.signClass(ret)}">${fmt.pct(ret, 2)}</b></div>
+      <div>Just holding<b class="${fmt.signClass(bh)}">${fmt.pct(bh, 2)}</b></div>
+      <div>Trades<b>${recent.length}</b></div>
       <div>Right now<b>${pos ? 'Holding' : 'In cash'}</b></div>
-      <div>Next move<b style="font-size:14px">${plan}</b></div>` : `
-      <div>Status<b style="font-size:14px">Waiting for the first new trading day</b></div>
+      <div>Next move<b>${plan}</b></div>` : `
+      <div>Status<b>Waiting for the first new trading day</b></div>
       <div>Right now<b>${pos ? 'Holding' : 'In cash'}</b></div>
-      <div>Next move<b style="font-size:14px">${plan}</b></div>`;
+      <div>Next move<b>${plan}</b></div>`;
     box.append(stats);
     if (days >= 2) {
       const leg = h('div', { class: 'legend' }), ch = h('div', { class: 'chart chart-sm' });
@@ -214,17 +250,17 @@
         robot.push({ time: T(s.t[i]), value: eq[i - off] / eqLock * f.capital });
         hold.push({ time: T(s.t[i]), value: s.close[i] / s.close[lockIdx] * f.capital });
       }
-      lc.set([{ label: 'Robot', pts: robot, color: '--s1' }, { label: 'Just holding', pts: hold, color: '--bench', dash: true }], { log: false });
+      lc.set([{ label: 'Robot', pts: robot, color: '--ink', width: 3 }, { label: 'Just holding', pts: hold, color: '--bench' }], { log: false });
     }
     if (recent.length) {
-      const d = h('details', { class: 'trades' }, h('summary', {}, `Trades since lock (${recent.length})`));
+      const d = h('details', { class: 'trades' }, h('summary', {}, `Trades (${recent.length})`));
       const w = h('div', { class: 'tbl-wrap' });
       w.innerHTML = `<table class="data"><thead><tr><th class="l">Bought</th><th>Price</th><th class="l">Sold</th><th>Price</th><th>Result</th></tr></thead><tbody>${recent.map(t => `<tr><td class="l">${fmt.date(s.t[t.entryIdx])}</td><td>${fmt.price(t.entryPrice)}</td><td class="l">${t.open ? 'still holding' : fmt.date(s.t[t.exitIdx])}</td><td>${fmt.price(t.exitPrice)}</td><td class="${fmt.signClass(t.ret)}">${fmt.pct(t.ret)}</td></tr>`).join('')}</tbody></table>`;
       d.append(w); box.append(d);
     }
     box.append(h('div', { class: 'btns', style: 'margin-top:10px' },
-      h('button', { class: 'btn sm', onclick: () => { $('wAlgo').value = 'f:' + f.id; $('wAlgo').dispatchEvent(new Event('change')); $('watchCard').scrollIntoView({ behavior: 'smooth' }); } }, 'Watch live'),
-      A.confirmBtn('Remove', 'Sure?', () => { A.S.forward = A.S.forward.filter(x => x.id !== f.id); A.persist(); renderForward(); fillAlgoSelect(); }, 'btn sm danger')));
+      h('button', { class: 'btn', onclick: () => { $('wAlgo').value = 'f:' + f.id; $('wAlgo').dispatchEvent(new Event('change')); $('watchCard').scrollIntoView({ behavior: 'smooth' }); } }, 'Watch live'),
+      h('button', { class: 'btn', onclick: () => A.remove('forward', f.id) }, 'Delete')));
   }
 
   /* ---------- 2 & 3. live watch ---------- */
@@ -328,13 +364,15 @@
     return gap.sort((x, y) => x.t - y.t);
   }
 
+  function showCard(id) { $(id).open = true; $(id).scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
   async function startWatch() {
     const algo = chosenAlgo();
     if (!algo) { A.toast('Pick an algorithm.'); return; }
     const sym = $('wSym').value, dest = $('wDest').value, src = $('wSrc').value;
-    if (src === 'finnhub' && !fh) { A.toast('Add your Finnhub key first, in the box above.'); $('fhCard').scrollIntoView({ behavior: 'smooth' }); return; }
-    if (src === 'alpaca' && !alp) { A.toast('Connect your Alpaca practice key first, or choose Finnhub for live prices.'); $('alpacaCard').scrollIntoView({ behavior: 'smooth' }); return; }
-    if (dest === 'alpaca' && !alp) { A.toast('Sending orders to Alpaca needs your Alpaca practice key.'); $('alpacaCard').scrollIntoView({ behavior: 'smooth' }); return; }
+    if (src === 'finnhub' && !fh) { A.toast('Add your Finnhub key first, under Connect accounts.'); showCard('fhCard'); return; }
+    if (src === 'alpaca' && !alp) { A.toast('Connect your Alpaca practice key first, or choose Finnhub for live prices.'); showCard('alpacaCard'); return; }
+    if (dest === 'alpaca' && !alp) { A.toast('Sending orders to Alpaca needs your Alpaca practice key.'); showCard('alpacaCard'); return; }
     const meta = A.metaOf(sym);
     if (meta && meta.closeOnly) { A.toast('That is a long-history research series with no live prices. Pick a real stock or fund.'); return; }
     stopWatch(true);
@@ -378,7 +416,7 @@
       $('wStop').disabled = false;
     } catch (e) {
       log('Could not start: ' + esc(e.message), 'err');
-      A.toast('Could not start: ' + e.message);
+      A.toast({ title: "Live watch didn't start.", body: e.message, actions: [{ label: 'Try again', run: startWatch }] });
       W = null;
     } finally { $('wStart').disabled = false; }
   }
@@ -425,7 +463,8 @@
 
   function currentPosition() {
     if (!W) return null;
-    if (W.dest === 'alpaca') return W.alpPos ? { entryDay: W.alpPos.entryDay, entryPrice: W.alpPos.entryPrice, peakHigh: W.alpPos.peakHigh, peakClose: W.alpPos.peakClose } : null;
+    // The saved entry itself, so the highs that evaluate() records stick (the trailing stop needs them).
+    if (W.dest === 'alpaca') return W.alpPos || null;
     if (acct.shares > 0 && acct.sym === W.sym) return acct.pos;
     return null;
   }
@@ -447,8 +486,8 @@
     if (W.bar && wSeries) wSeries.update({ time: T(W.bar.t), open: W.bar.o, high: W.bar.h, low: W.bar.l, close: W.bar.c });
     // decision + rule checklist
     const open = clock && clock.is_open;
-    const txt = { buy: 'BUY', sell: 'SELL', hold: pos ? 'HOLD' : 'WAIT' }[d.action];
-    $('wDecision').innerHTML = `<div class="muted" style="font-size:12px;font-weight:600">${open ? 'The robot says, right now' : 'If the market closed at this price'}</div>
+    const txt = { buy: 'Buy', sell: 'Sell', hold: pos ? 'Hold' : 'Wait' }[d.action];
+    $('wDecision').innerHTML = `<div class="muted">${open ? 'The robot says, right now' : 'If the market closed at this price'}</div>
       <div class="big ${d.action}">${txt}</div><p>${d.action === 'buy' ? 'The buy rules are all met.' : d.action === 'sell' ? 'Reason: ' + esc(d.why) + '.' : pos ? 'Holding; no sell signal.' : 'Not every buy rule is met yet.'}</p>`;
     const line = (c) => `<li class="${c.ok ? 'ok' : ''}"><span class="mark">${c.ok ? '✓' : '·'}</span><span>${esc(c.text)}<span class="vals">${fmtVal(c.a)} vs ${fmtVal(c.b)}</span></span></li>`;
     $('wChecks').innerHTML = `<ul class="checks"><li class="grp">Buy when ${W.strat.buy.mode === 'any' ? 'any' : 'all'}</li>${d.buy.map(line).join('')}<li class="grp">Sell when ${W.strat.sell.mode === 'any' ? 'any' : 'all'}</li>${d.sell.map(line).join('') || '<li class="muted">No sell rules</li>'}</ul>`;
@@ -501,6 +540,7 @@
       if (!p) { if (W.alpPos && !W.justSold) log(`Alpaca shows no ${esc(W.sym)} position now (a stop-loss or take-profit order may have filled).`); W.justSold = false; W.alpPos = null; delete all[W.sym]; }
       else {
         const e = all[W.sym] || { entryDay: todayDay(), entryPrice: +p.avg_entry_price, peakHigh: +p.avg_entry_price, peakClose: +p.avg_entry_price };
+        if (W.alpPos) { e.peakHigh = Math.max(e.peakHigh, W.alpPos.peakHigh || 0); e.peakClose = Math.max(e.peakClose, W.alpPos.peakClose || 0); }
         e.qty = +p.qty; e.entryPrice = +p.avg_entry_price; all[W.sym] = e; W.alpPos = e;
       }
       saveEntries(all);
@@ -572,7 +612,7 @@
           const tr = h('tr');
           tr.innerHTML = `<td class="l">${esc(p.symbol)}</td><td>${p.qty}</td><td>${fmt.price(+p.avg_entry_price)}</td><td>${fmt.price(+p.current_price)}</td><td>${fmt.money(+p.market_value)}</td><td class="${fmt.signClass(+p.unrealized_pl)}">${fmt.pct(+p.unrealized_plpc * 100)}</td>`;
           const td = h('td');
-          td.append(A.confirmBtn('Sell all', 'Sure?', async () => { try { await TLAlpaca.sellAll(alp, p.symbol); A.toast(`Sell order sent for ${p.symbol}.`); setTimeout(refreshAccount, 2000); } catch (e) { A.toast('Alpaca: ' + e.message); } }, 'btn sm danger'));
+          td.append(A.confirmBtn('Sell all', 'Sure?', async () => { try { await TLAlpaca.sellAll(alp, p.symbol); A.toast(`Sell order sent for ${p.symbol}.`); setTimeout(refreshAccount, 2000); } catch (e) { A.toast('Alpaca: ' + e.message); } }, 'btn'));
           tr.append(td); tb.append(tr);
         }
         t.append(tb); w.append(t); pe.innerHTML = ''; pe.append(w);
@@ -636,28 +676,74 @@
     const pill = $('botStatus'), body = $('botBody');
     const has = cfg && cfg.bots && cfg.bots.length, on = has && cfg.enabled;
     pill.className = 'pill ' + (on ? 'ok' : '');
-    pill.textContent = on ? `On · ${cfg.bots.length} bot${cfg.bots.length > 1 ? 's' : ''}` : has ? 'Paused' : 'Off';
+    pill.textContent = on ? `On · ${cfg.bots.length} robot${cfg.bots.length > 1 ? 's' : ''}` : has ? 'Paused' : 'Off';
     body.innerHTML = '';
+    if (!cfg) { pill.textContent = 'Unknown'; body.append(h('p', {}, "Couldn't reach GitHub, so this page can't tell whether the robot is on. ", h('button', { class: 'btn', onclick: renderBot }, 'Try again'))); return; }
+    checkMissed(cfg, logs);
     if (has) {
       // Change the running bot's budgets (or pause it) without starting over.
       body.append(h('p', {}, h('b', {}, on ? 'Running: ' : 'Paused: '), cfg.bots.map(x => `${x.name} (${botWhat(x)}, ${budgetText(x)})`).join('; ') + '.'));
-      const box = h('details', { class: 'setup' }, h('summary', {}, 'Change budgets or pause the bot'));
+      const box = h('details', { class: 'fold setup' }, h('summary', {}, 'Change budgets, or pause it'));
       const fields = cfg.bots.map(x => ({ x, f: budgetField(x) }));
       for (const { x, f } of fields) box.append(h('div', { class: 'bot-pick' }, h('b', { style: 'flex:1' }, `${x.name}`), f.el));
       const enabled = h('input', { type: 'checkbox' }); enabled.checked = !!cfg.enabled;
-      box.append(h('label', { class: 'check', style: 'margin:10px 0' }, enabled, 'Bot switched on (untick to pause it; it keeps any shares it holds)'));
+      box.append(h('label', { class: 'check', style: 'margin:10px 0' }, enabled, 'Switched on (untick to pause it; it keeps any shares it holds)'));
       const out = h('textarea', { class: 'json hidden', readonly: true, 'aria-label': 'Updated bot settings' }), copy = copyButton(out);
       const make = h('button', { class: 'btn primary' }, 'Make updated settings');
       make.onclick = () => botSettingsOut(out, copy, fields.map(({ x, f }) => { const { allocation, ...rest } = x; return { ...rest, ...f.get() }; }), enabled.checked);
-      box.append(h('div', { class: 'btns', style: 'margin:10px 0' }, make, copy, h('a', { class: 'btn ghost', href: EDIT_URL, target: '_blank', rel: 'noopener' }, 'Open live/bot.json on GitHub ↗')), out,
-        h('p', { class: 'hint' }, 'Copy the updated settings, open live/bot.json on GitHub, replace everything in it, and press Commit changes. The new budget applies from the bot\'s next purchase; shares it already holds are not resized.'));
+      box.append(h('div', { class: 'btns', style: 'margin:10px 0' }, make, copy, h('a', { class: 'btn ghost', href: EDIT_URL, target: '_blank', rel: 'noopener' }, 'Open live/bot.json on GitHub')), out,
+        h('p', { class: 'hint' }, 'Copy the updated settings, open live/bot.json on GitHub, replace everything in it, and press Commit changes. The new budget applies from its next purchase; shares it already holds are not resized.'));
       body.append(box);
-    } else body.append(h('p', { class: 'hint' }, 'The bot is switched off. Follow the setup steps below to turn it on.'));
-    const list = Array.isArray(logs) ? logs.slice(0, 40) : [];
-    const logBox = h('div');
-    logBox.innerHTML = '<h3 class="sub">What the bot did</h3>' + (list.length ? `<div class="tbl-wrap"><table class="data"><thead><tr><th class="l">When</th><th class="l">Bot</th><th class="l">Action</th><th>Qty</th><th>Price</th><th class="l">Why</th></tr></thead><tbody>${list.map(e => `<tr><td class="l">${new Date(e.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td class="l">${esc(e.name || '')} <span class="muted">${esc(e.sym || '')}</span></td><td class="l ${e.action === 'buy' ? 'up' : e.action === 'sell' || e.action === 'error' ? 'down' : ''}">${esc(e.action)}</td><td>${e.qty || ''}</td><td>${e.price ? fmt.price(e.price) : ''}</td><td class="l" style="white-space:normal;min-width:200px">${esc(e.why || e.note || '')}</td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">No runs yet.</p>');
-    body.append(logBox);
+    } else body.append(h('p', { class: 'hint' }, 'It is switched off. Follow the setup steps below to turn it on.'));
+    const all = Array.isArray(logs) ? logs : [], list = all.slice(0, 40);
+    if (on) body.append(runDays(all));
+    if (!list.length) return;
+    const table = h('div', { class: 'tbl-wrap' });
+    table.innerHTML = `<table class="data"><thead><tr><th class="l">When</th><th class="l">Robot</th><th class="l">Action</th><th>Qty</th><th>Price</th><th class="l">Why</th></tr></thead><tbody>${list.map(e => `<tr><td class="l">${new Date(e.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td class="l">${esc(e.name || '')} <span class="muted">${esc(e.sym || '')}</span></td><td class="l"><b>${esc(e.action)}</b></td><td>${e.qty || ''}</td><td>${e.price ? fmt.price(e.price) : ''}</td><td class="l wrap">${esc(e.why || e.note || '')}</td></tr>`).join('')}</tbody></table>`;
+    body.append(h('details', { class: 'fold' }, h('summary', {}, 'Everything it did'), table));
   }
+
+  /* Did the daily robot turn up? Every run writes to live/auto-log.json, so a trading day with no entry is a missed one. */
+  const RUN_URL = 'https://github.com/Just-Rice/trading-lab/actions/workflows/auto-trade.yml';
+  const logDay = (e) => A.isoToDay(nyDate(new Date(e.time)));
+  function didWhat(entries) {
+    const say = { buy: 'Bought', sell: 'Sold', error: 'Had a problem with' };
+    const news = entries.filter(e => say[e.action]).map(e => `${say[e.action]} ${e.sym}${e.price ? ' at ' + fmt.price(e.price) : ''}`);
+    return news.length ? news.join('. ') : entries.some(e => e.action === 'rebalance') ? 'Set the mix for the month' : 'Nothing to do';
+  }
+  function runDays(logs) {
+    const box = h('div', { class: 'run-days' }), line = (day, what, sub) => box.append(h('div', { class: 'run-day' }, h('span', {}, day), h('div', {}, h('b', {}, what), h('span', { class: 'row-sub' }, sub))));
+    const label = (d) => new Date(d * 864e5).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', timeZone: 'UTC' });
+    const first = logs.length ? Math.min(...logs.map(logDay)) : Infinity, today = todayDay();
+    const days = [];
+    for (let d = today; days.length < 5 && d >= first; d--) if (isTradingDay(d)) days.push(d);
+    for (const d of days.reverse()) {
+      const mine = logs.filter(e => logDay(e) === d);
+      if (mine.length) line(label(d), 'Ran', didWhat(mine));
+      else if (Date.now() < runAt(d) + RUN_GRACE) line(label(d), 'Not yet', `Due at about ${nyTime(runAt(d))} New York time`);
+      else line(label(d), "Didn't run", 'Nothing was bought or sold');
+    }
+    const n = nextRun();
+    line(label(n.day), 'Next run', `At about ${nyTime(runAt(n.day))} New York time${logs.length ? '' : ". If that passes and nothing shows here, look at the robot's page on GitHub"}`);
+    return box;
+  }
+  const SKIP = 'tradinglab.missedSkip'; // the day you chose to leave
+  function checkMissed(cfg, logs) {
+    const day = todayDay(), now = Date.now(), skipped = (() => { try { return localStorage.getItem(SKIP) === String(day); } catch (e) { return false; } })();
+    const missed = cfg && cfg.enabled && (cfg.bots || []).length && Array.isArray(logs) && logs.length && isTradingDay(day) && now > runAt(day) + RUN_GRACE && !logs.some(e => logDay(e) === day);
+    if (!missed || skipped) { TLNotice.clear('missed'); return; }
+    const next = nextRun(now), leave = { label: `Leave it until ${weekday(next.day)}`, run: () => { try { localStorage.setItem(SKIP, String(day)); } catch (e) { /* storage blocked */ } TLNotice.clear('missed'); } };
+    const closed = nyDate() + new Date().toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' }) >= nyDate() + '16:00';
+    TLNotice.stand('missed', closed
+      ? { title: "The daily robot didn't run today.", body: `The market has closed, so there is nothing to catch up on. Your practice account stayed as it was. Next run: ${next.text}.`, actions: [leave, { label: 'See why on GitHub', href: RUN_URL }] }
+      : { title: `It's ${nyTime(now)} in New York and the daily robot hasn't run.`, body: `It was due at about ${nyTime(runAt(day))}. Until it runs, your practice account stays as it is.`, actions: [{ label: 'Run it now on GitHub', href: RUN_URL }, leave] });
+  }
+  async function watchRobot() {
+    if (!navigator.onLine) return;
+    const cfg = await fetchRepoJSON('live/bot.json');
+    if (cfg && cfg.enabled) checkMissed(cfg, await fetchRepoJSON('live/auto-log.json')); else TLNotice.clear('missed');
+  }
+
   function renderBotMaker() {
     const el = $('botMaker');
     el.innerHTML = '';
@@ -670,7 +756,7 @@
       el.append(h('div', { class: 'bot-pick' }, h('label', { class: 'check', style: 'flex:1' }, cb, h('b', {}, f.name)), bf.el));
     }
     const out = h('textarea', { class: 'json hidden', readonly: true, 'aria-label': 'Bot settings' }), copy = copyButton(out);
-    const make = h('button', { class: 'btn primary' }, 'Make bot settings');
+    const make = h('button', { class: 'btn primary' }, 'Make robot settings');
     make.onclick = () => {
       const chosen = picks.filter(p => p.cb.checked);
       if (!chosen.length) { A.toast('Tick at least one forward test.'); return; }
@@ -708,31 +794,129 @@
     status();
   }
 
-  /* ---------- kill switch ---------- */
+  /* ---------- Stop everything ----------
+   * Works through everything that can trade, shows how many things are still on, and always
+   * offers the next step until that number is 0. Each item: { id, name, detail, tag, on, what, alt, btn, run }. */
+  let stop = null, pausePoll = 0;
   function initKill() {
-    const btn = $('killBtn');
-    let armed = false, t = 0;
-    btn.onclick = async () => {
-      if (!armed) { armed = true; btn.textContent = 'Press again to confirm'; t = setTimeout(() => { armed = false; btn.textContent = 'Stop everything'; }, 4000); return; }
-      clearTimeout(t); armed = false; btn.textContent = 'Stopping…'; btn.disabled = true;
-      const lines = [];
-      if (W) { stopWatch(); lines.push('Live watch stopped.'); } else lines.push('Live watch was not running.');
-      if (alp) {
-        try { await alp.cancelAllOrders(); await alp.closeAllPositions(); lines.push('Alpaca practice account: every open order cancelled, and a sell order sent for every position.'); setTimeout(refreshAccount, 2500); }
-        catch (e) { lines.push('Alpaca refused: ' + e.message + '. You can also sell from the Alpaca app.'); }
-      } else lines.push('Alpaca isn\'t connected in this browser, so nothing was sold there. Connect it under "Connect accounts" and press again, or sell from the Alpaca app.');
-      const cfg = await fetchRepoJSON('live/bot.json');
-      $('killOut').innerHTML = `<ul>${lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul><p><b>To pause the daily bot</b>, replace live/bot.json on GitHub with this. It only changes "enabled" to false. The bot runs at about 11am New York time, so do it before then.</p>`;
-      const ta = h('textarea', { class: 'json', readonly: true }); ta.value = JSON.stringify({ ...(cfg || { bots: [] }), enabled: false }, null, 2);
-      const copy = copyButton(ta); copy.classList.remove('hidden');
-      $('killOut').append(ta, h('div', { class: 'btns', style: 'margin-top:8px' }, copy, h('a', { class: 'btn', href: EDIT_URL, target: '_blank', rel: 'noopener' }, 'Open live/bot.json on GitHub ↗')));
-      btn.textContent = 'Stop everything'; btn.disabled = false;
-      sendAlert('Trading Lab', 'Stop everything was pressed. ' + lines.join(' '));
+    const btn = $('killBtn'), label = btn.textContent;
+    let armed = 0;
+    btn.onclick = () => {
+      if (!armed) { btn.textContent = 'Press again to stop everything'; armed = setTimeout(() => { armed = 0; btn.textContent = label; }, 4000); return; }
+      clearTimeout(armed); armed = 0; btn.textContent = label;
+      stopEverything();
     };
+  }
+  function setItem(x) { const k = stop.items.findIndex(y => y.id === x.id); if (k < 0) stop.items.push(x); else stop.items[k] = x; drawStop(); }
+  const off = (id, name, detail, tag = 'Off') => setItem({ id, name, detail, tag, on: false });
+
+  async function stopEverything() {
+    stop = { at: shortClock(), items: [], busy: true, cfg: null };
+    if (W) { stopWatch(); off('watch', 'Live watch', `Stopped at ${stop.at}`); }
+    drawStop(); $('killOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    await Promise.all([sellThere(), checkRobot()]);
+    stop.busy = false; drawStop();
+    const still = stop.items.filter(x => x.on);
+    sendAlert('Trading Lab', still.length ? `You pressed Stop everything. Still on: ${still.map(x => x.name).join(', ')}.` : 'You pressed Stop everything. Everything is off.');
+  }
+
+  const ACCT = 'Alpaca practice account';
+  async function sellThere() {
+    if (!alp) {
+      setItem({ id: 'alpaca', name: ACCT, detail: "Not connected in this browser", tag: 'Not checked', on: !!loadKeys(),
+        what: "This page couldn't reach your practice account, so nothing was sold there.", alt: 'Once it connects, this page sells what is there straight away. You can also sell from the Alpaca app.', btn: 'Connect Alpaca', run: () => showCard('alpacaCard') });
+      return;
+    }
+    try {
+      const orders = await alp.orders('open', 100);
+      if (orders && orders.length) { await alp.cancelAllOrders(); off('orders', `${orders.length} waiting order${orders.length === 1 ? '' : 's'}`, `Cancelled at ${shortClock()}`); }
+      const held = await alp.positions() || [];
+      off('alpaca', ACCT, held.length ? `Checked at ${shortClock()}` : 'Holds nothing');
+      await Promise.all(held.map(p => sellOne(p.symbol, +p.qty)));
+      setTimeout(refreshAccount, 2500);
+    } catch (e) {
+      setItem({ id: 'alpaca', name: ACCT, detail: `Not reached at ${shortClock()}`, tag: 'Still on', on: true, what: `Your practice account didn't answer (${e.message}), so it may still hold shares.`, alt: 'If it keeps failing, sell from the Alpaca app.', btn: 'Try again', run: sellThere });
+    }
+  }
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  async function sellOne(sym, qty) {
+    const id = 'pos:' + sym, name = `${sym}, ${+qty.toFixed(3)} share${qty === 1 ? '' : 's'}`;
+    const stuck = (detail, what) => setItem({ id, name, detail, tag: 'Still on', on: true, what, alt: `If it refuses twice, sell ${sym} in the Alpaca app, then press the button again.`, btn: `Sell ${sym} again`, run: () => sellOne(sym, qty) });
+    setItem({ id, name, detail: 'Selling now', tag: 'Selling', on: true, wait: true, what: `Selling your ${sym} shares.` });
+    try { await TLAlpaca.sellAll(alp, sym); } catch (e) {
+      // Already gone: it sold between the two calls.
+      if (e.status === 404) { off(id, name, `Sold at ${shortClock()}`); return; }
+      stuck(`Sale refused at ${shortClock()}`, `Your ${sym} shares did not sell. Alpaca said: ${e.message}.${/insufficient|held/i.test(e.message) ? ' An old order may still have hold of them, and it usually lets go within a minute.' : ''}`); return;
+    }
+    if (W) W.justSold = true;
+    try {
+      for (let k = 0; k < 4; k++) { await wait(2500); if (!await alp.position(sym)) { off(id, name, `Sold at ${shortClock()}`); return; } }
+      const c = await alp.clock();
+      if (!c.is_open) { off(id, name, `Order placed. It sells when the market opens, ${until(c.next_open)}`, 'Sells at the open'); return; }
+    } catch (e) { /* the order went in, but this page can't confirm it */ }
+    stuck(`Order sent at ${shortClock()}, not filled yet`, `The order to sell your ${sym} shares went in, but Alpaca hasn't confirmed it.`);
+  }
+
+  // The robot lives on GitHub, so pausing it takes one paste there. This page copies the change and then checks it took.
+  async function checkRobot() {
+    const cfg = await fetchRepoJSON('live/bot.json');
+    if (!stop) return;
+    stop.cfg = cfg;
+    if (!cfg) { setItem({ id: 'robot', name: 'Daily robot', detail: "Couldn't reach GitHub to check", tag: 'Not checked', on: true, what: "This page couldn't check whether the daily robot is on.", alt: 'You can look at live/bot.json on GitHub yourself.', btn: 'Check again', run: checkRobot }); return; }
+    if (cfg.enabled && (cfg.bots || []).length) {
+      const asked = stop.asked;
+      setItem({ id: 'robot', name: 'Daily robot', detail: `Next run ${nextRun().text}`, tag: 'Still on', on: true,
+        what: asked ? `Waiting for the change to show up on GitHub. Checked at ${shortClock()}; this page looks again every 15 seconds.` : `That leaves the daily robot. It runs ${nextRun().text} and could buy again.`,
+        alt: asked ? 'GitHub can take a few minutes. Paste over everything in the file, then press Commit changes.' : 'This copies the change and opens GitHub. Paste it over everything there, press Commit changes, and this page checks for you.',
+        btn: asked ? 'Copy it and open GitHub again' : 'Pause the daily robot', run: () => changeRobot(false) });
+    } else {
+      stop.paused = !!stop.asked || stop.paused;
+      off('robot', 'Daily robot', stop.asked ? `Paused at ${shortClock()}` : 'It was already off');
+      stop.asked = false; TLNotice.clear('missed');
+    }
+  }
+  function changeRobot(enabled) {
+    const text = JSON.stringify({ ...stop.cfg, enabled }, null, 2);
+    stop.text = text; stop.copied = true;
+    if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => { stop.copied = false; drawStop(); }); else stop.copied = false;
+    window.open(EDIT_URL, '_blank', 'noopener');
+    clearInterval(pausePoll);
+    if (enabled) { stop.paused = false; drawStop(); A.toast({ title: 'Copied. Paste it on GitHub to turn the robot back on.', body: 'Replace everything in live/bot.json, then press Commit changes. It will not buy back what was sold.' }); return; }
+    stop.asked = true; checkRobot();
+    const until20 = Date.now() + 20 * 60000;
+    pausePoll = setInterval(() => { if (!stop || !stop.asked || Date.now() > until20) { clearInterval(pausePoll); return; } checkRobot(); }, 15000);
+  }
+
+  function drawStop() {
+    const el = $('killOut');
+    el.classList.toggle('hidden', !stop);
+    $('killBtn').classList.toggle('hidden', !!stop);
+    if (!stop) { el.innerHTML = ''; return; }
+    // Shares first: the daily robot can wait until its next run.
+    const on = stop.items.filter(x => x.on).sort((a, b) => (a.id === 'robot') - (b.id === 'robot')), n = on.length, first = on.find(x => x.run) || on[0], done = !n && !stop.busy;
+    const later = stop.items.some(x => x.tag === 'Sells at the open');
+    el.innerHTML = '';
+    const big = h('div', { class: 'stop-now' + (done ? ' done' : ''), 'aria-live': 'polite' },
+      h('span', {}, `You pressed Stop everything at ${stop.at}`),
+      h('h2', {}, h('span', { class: 'stop-n' }, String(n)), done ? 'things are on. You can close this.' : n ? `thing${n === 1 ? ' is' : 's are'} still on.` : 'Checking everything.'),
+      h('p', {}, first ? first.what : done ? (later ? 'Your sale is in line and fills when the market opens. Nothing left for you to do.' : 'Nothing here will trade until you start it again.') : 'This takes a few seconds.'));
+    if (first && first.run) big.append(h('button', { class: 'btn', onclick: first.run }, first.btn));
+    if (first && first.alt) big.append(h('p', { class: 'stop-alt' }, first.alt));
+    if (done && stop.paused) big.append(h('button', { class: 'btn', onclick: () => changeRobot(true) }, 'Turn the daily robot back on'), h('p', { class: 'stop-alt' }, 'Changed your mind? This undoes the pause. It will not buy back what you sold.'));
+    if (stop.text) {
+      const ta = h('textarea', { class: 'json', readonly: true, 'aria-label': 'The new settings' }); ta.value = stop.text;
+      const d = h('details', {}, h('summary', {}, stop.copied ? 'Show what was copied' : "It couldn't copy by itself. Copy this instead"), ta);
+      d.open = !stop.copied; big.append(d);
+    }
+    const list = h('div', { class: 'stop-list' }, h('h3', {}, 'Everything that could trade'));
+    for (const x of [...on, ...stop.items.filter(y => !y.on)]) list.append(h('div', { class: 'row' + (x.on ? ' is-on' : '') }, h('div', { class: 'row-text' }, h('b', {}, x.name), h('span', { class: 'row-sub' }, x.detail)), h('strong', { class: 'tag' }, x.tag)));
+    list.append(h('p', { class: 'hint' }, 'This is all practice money. Nothing here can touch a real account.'), h('button', { class: 'btn', onclick: () => { clearInterval(pausePoll); stop = null; drawStop(); renderBot(); } }, 'Close this'));
+    el.append(big, list);
   }
 
   /* ---------- boot ---------- */
   function boot() {
+    document.querySelectorAll('.run-hour').forEach(x => { x.textContent = nyTime(runAt(nextRun().day)); });
     initKeys(); initFinnhub(); pickDefaultSource(); initWatchBudget(); initAlerts(); initKill();
     if (acct.trades.length === 0 && acct.shares === 0 && acct.start !== watchBudget()) { acct = freshAcct(); saveAcct(); }
     $('wSrc').addEventListener('change', () => { $('wSrc').dataset.touched = '1'; });
@@ -740,13 +924,16 @@
     $('wAlgo').onchange = () => { const a = chosenAlgo(); if (a && a.sym) $('wSym').value = a.sym; };
     $('wStart').onclick = startWatch;
     $('wStop').onclick = () => stopWatch();
-    $('wReset').onclick = () => { acct = freshAcct(); saveAcct(); renderWatchAccount(); A.toast(`Pretend account reset to ${fmt.money(acct.start)}.`); };
+    $('wReset').onclick = () => {
+      const old = acct; acct = freshAcct(); saveAcct(); renderWatchAccount();
+      A.toast({ title: `The pretend account starts again with ${fmt.money(acct.start)}.`, actions: [{ label: 'Undo', run: () => { acct = old; saveAcct(); renderWatchAccount(); } }] });
+    };
     $('acctRefresh').onclick = () => alp ? refreshAccount() : A.toast('Connect your Alpaca key first.');
-    const orig = document.querySelector('[data-tab=live]');
-    orig.addEventListener('click', () => { renderForward(); renderBot(); fillAlgoSelect(); if (alp) refreshAccount(); refreshClock(); });
-    if (A.S.tab === 'live') { renderForward(); renderBot(); }
+    // Runs however the tab is opened: its tab button, the Home page's "Go live" card, or a link.
+    document.addEventListener('tl-show-live', () => { renderForward(); renderBot(); fillAlgoSelect(); if (alp) refreshAccount(); refreshClock(); });
     document.addEventListener('tl-forward', () => { fillAlgoSelect(); if (A.S.tab === 'live') renderForward(); else renderBotMaker(); });
     document.addEventListener('tl-strategies', fillAlgoSelect);
+    watchRobot(); setInterval(watchRobot, 10 * 60000);
   }
   if (A.ready) boot(); else document.addEventListener('tl-ready', boot, { once: true });
 })();

@@ -1,6 +1,6 @@
 /* Rule builder: edits a strategy object in place.
  * Every number in a rule can be fixed or linked to a "dial" (strategy.params),
- * which the auto-tuner is allowed to turn. */
+ * which the search is allowed to turn. */
 (function () {
   'use strict';
   const { esc } = window.TLCharts;
@@ -47,10 +47,10 @@
       const x = parseFloat(input.value);
       if (Number.isFinite(x)) { ref.v = x; onChange(); }
     });
-    const sel = h('select', { title: 'Fixed number, or link to a dial the auto-tuner can turn', 'aria-label': 'Link to a dial' });
+    const sel = h('select', { title: 'Fixed number, or link to a dial the search can turn', 'aria-label': 'Link to a dial' });
     sel.append(h('option', { value: '#' }, 'Fixed number'));
     for (const [k, d] of Object.entries(st.params)) sel.append(h('option', { value: k }, 'Dial: ' + d.label));
-    sel.append(h('option', { value: '+' }, '＋ Make this a dial the tuner can turn'));
+    sel.append(h('option', { value: '+' }, 'Make this a dial the search can turn'));
     sel.value = linked ? ref.p : '#';
     sel.addEventListener('change', () => {
       const cur = TL.val(st, ref);
@@ -115,9 +115,12 @@
     cmp.addEventListener('change', () => { r.cmp = cmp.value; onChange(); });
     row.append(cmp);
     row.append(operandEditor(st, r.b, onChange, rerender, r.a));
-    row.append(h('button', { class: 'x', title: 'Remove this rule', 'aria-label': 'Remove rule', onclick: () => { group.rules.splice(idx, 1); onChange(); rerender(); } }, '×'));
+    row.append(h('button', { class: 'x', title: 'Remove this rule', 'aria-label': 'Remove rule', onclick: () => { group.rules.splice(idx, 1); onChange(); rerender(); removed('That rule is gone.', () => { group.rules.splice(idx, 0, r); onChange(); rerender(); }); } }, '×'));
+    // Ingredient help used to live only in hover titles, which touch screens never show.
+    const helps = [...new Set([r.a.k, r.b.k])].map(k => TL.IND[k]).filter(d => d && d.help).map(d => d.label + ': ' + d.help);
+    if (helps.length) row.append(h('p', { class: 'rule-help' }, helps.join(' ')));
     const usesPos = [r.a, r.b].some(o => TL.IND[o.k] && TL.IND[o.k].scale === 'pos');
-    if (isBuy && usesPos) row.append(h('p', { class: 'warnline', style: 'flex-basis:100%' }, '⚠ "My position" ingredients only have a value while the robot holds the stock, so this buy rule can never be true.'));
+    if (isBuy && usesPos) row.append(h('p', { class: 'warnline', style: 'flex-basis:100%' }, '"My position" ingredients only have a value while the robot holds the stock, so this buy rule can never be true.'));
     return row;
   }
 
@@ -128,14 +131,14 @@
       h('option', { value: 'all' }, 'ALL of these are true'), h('option', { value: 'any' }, 'ANY of these is true'));
     mode.value = g.mode;
     mode.addEventListener('change', () => { g.mode = mode.value; onChange(); });
-    box.append(h('div', { class: 'rg-head' }, isBuy ? 'BUY when' : 'SELL when', mode));
+    box.append(h('div', { class: 'rg-head' }, isBuy ? 'Buy when' : 'Sell when', mode));
     g.rules.forEach((r, i) => box.append(ruleRow(st, g, r, i, onChange, rerender, isBuy)));
     box.append(h('button', { class: 'add', onclick: () => {
       g.rules.push(isBuy ? { a: { k: 'close', args: [] }, cmp: '>', b: { k: 'sma', args: [{ v: 200 }] } }
                          : { a: { k: 'pnl', args: [] }, cmp: '>', b: { k: 'value', args: [{ v: 15 }] } });
       onChange(); rerender();
-    } }, '＋ Add a rule'));
-    if (!g.rules.length) box.append(h('p', { class: 'warnline' }, isBuy ? '⚠ With no buy rules the robot never buys.' : 'No sell rules: the robot only sells through the safety settings below.'));
+    } }, 'Add a rule'));
+    if (!g.rules.length) box.append(h('p', { class: 'warnline' }, isBuy ? 'With no buy rules the robot never buys.' : 'No sell rules: the robot only sells through the safety settings below.'));
     return box;
   }
 
@@ -180,14 +183,14 @@
     for (const k of keys) {
       const d = st.params[k];
       const card = h('div', { class: 'dial' + (d.tune ? '' : ' off') });
-      const tune = h('input', { type: 'checkbox', title: 'Let the auto-tuner turn this dial', 'aria-label': 'Auto-tune ' + d.label });
+      const tune = h('input', { type: 'checkbox', title: 'Let the search turn this dial', 'aria-label': 'Let the search change ' + d.label });
       tune.checked = !!d.tune;
       tune.addEventListener('change', () => { d.tune = tune.checked; card.classList.toggle('off', !d.tune); onChange(); updateCount(); });
       const name = editableLabels
         ? h('input', { class: 'dial-label', value: d.label, 'aria-label': 'Dial name', oninput: (e) => { d.label = e.target.value; onChange(true); } })
         : h('span', { class: 'dial-name' }, d.label);
-      const top = h('div', { class: 'dial-top' }, h('label', { class: 'check', title: 'Auto-tune' }, tune, 'Tune'), name);
-      if (allowDelete) top.append(h('button', { class: 'x', title: inUse.has(k) ? 'Remove dial (the rules keep its current number)' : 'Remove dial', onclick: () => { unlink(st, k); delete st.params[k]; onChange(); rerender(); } }, '×'));
+      const top = h('div', { class: 'dial-top' }, h('label', { class: 'check', title: 'Let the search change it' }, tune, 'Tune'), name);
+      if (allowDelete) top.append(h('button', { class: 'x', title: inUse.has(k) ? 'Remove dial (the rules keep its current number)' : 'Remove dial', onclick: () => removeDial(st, k, onChange, rerender) }, '×'));
       card.append(top);
       const f = (label, prop, cls) => {
         const i = h('input', { type: 'number', step: 'any', value: d[prop] });
@@ -207,6 +210,14 @@
     updateCount();
   }
 
+  // Tell the page something was removed, and how to put it back.
+  function removed(title, undo) { document.dispatchEvent(new CustomEvent('tl-removed', { detail: { title, undo } })); }
+  function removeDial(st, k, onChange, rerender) {
+    const parts = ['params', 'buy', 'sell', 'risk'], before = TL.clone(Object.fromEntries(parts.map(p => [p, st[p]])));
+    unlink(st, k); delete st.params[k]; onChange(); rerender();
+    removed(`The dial "${before.params[k].label}" is gone. The rules keep its number.`, () => { Object.assign(st, before); onChange(); rerender(); });
+  }
+
   function usedKeys(st) {
     const s = new Set();
     const walk = (x) => { if (x && typeof x === 'object') { if (x.p) s.add(x.p); for (const k in x) if (k !== 'params') walk(x[k]); } };
@@ -223,7 +234,7 @@
     const rerender = () => renderBody(el, st, onChange);
     el.innerHTML = '';
     el.append(h('h2', {}, 'Dials'));
-    el.append(h('p', { class: 'hint' }, 'Dials are named numbers you can reuse in several rules and hand to the auto-tuner. Tick "Tune" to let the tuner try values between lowest and highest.'));
+    el.append(h('p', { class: 'hint' }, 'Dials are named numbers you can reuse in several rules and hand to the search. Tick "Tune" to let it try values between lowest and highest.'));
     const dials = h('div', { class: 'dials' });
     dialsEditor(dials, st, { onChange: (quiet) => onChange(quiet), editableLabels: true, allowDelete: true, rerender });
     el.append(dials);
@@ -231,9 +242,9 @@
       const key = slug('Dial', st.params);
       st.params[key] = { label: 'New dial', v: 20, min: 10, max: 60, step: 5, tune: true };
       onChange(); rerender();
-    } }, '＋ Add a dial'));
+    } }, 'Add a dial'));
     el.append(h('h2', {}, 'Rules'));
-    el.append(h('p', { class: 'hint' }, 'Checked at every day\'s close. The robot trades at the next morning\'s open. Hover an ingredient for what it means.'));
+    el.append(h('p', { class: 'hint' }, 'Checked at every day\'s close. The robot trades at the next morning\'s open. Each rule says what its ingredients mean underneath.'));
     el.append(groupEditor(st, 'buy', onChange, rerender));
     el.append(groupEditor(st, 'sell', onChange, rerender));
     el.append(h('h2', {}, 'Safety & sizing'));

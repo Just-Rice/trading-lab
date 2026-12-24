@@ -5,239 +5,201 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Trading Lab</title>
 <meta name="description" content="Test trading robots on 26 years of real US market prices, build your own, and try them live with practice money.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231a1a19'/%3E%3Cpath d='M12 44l12-12 9 7 18-19' fill='none' stroke='%233987e5' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23fff'/%3E%3Cpath d='M8 46l12-14 9 8 13-16' fill='none' stroke='%2314141A' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='42' width='22' height='64' fill='%23C93016'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="css/styles.css">
 <script>try{const t=localStorage.getItem('tradinglab.theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the page</a>
 <header class="top">
-  <div class="brand">
-    <h1><a href="#" data-go="home">Trading Lab</a></h1>
-    <p class="tag">Test trading robots on real US market prices. <strong>Practice money only.</strong></p>
-  </div>
-  <div class="top-actions">
-    <span class="data-stamp" id="dataStamp">Loading prices…</span>
-    <button class="icon-btn" id="themeBtn" title="Switch light / dark" aria-label="Switch light or dark theme">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg>
-    </button>
-  </div>
+  <h1><a href="#" data-go="auto">Trading Lab</a></h1>
+  <nav class="nav" aria-label="Main">
+    <button data-nav="test">Test</button>
+    <button data-nav="saved">My robots</button>
+    <button data-nav="live">Live</button>
+    <button data-nav="game">Play</button>
+  </nav>
+  <span class="practice">Practice money only</span>
+  <button class="icon-btn" id="themeBtn" title="Switch light / dark" aria-label="Switch light or dark theme">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg>
+  </button>
 </header>
 
-<nav class="tabs" role="tablist" aria-label="Sections">
-  <button role="tab" data-tab="home" aria-selected="true">Home</button>
-  <button role="tab" data-tab="auto">Stock bot</button>
-  <button role="tab" data-tab="portfolio">Portfolio bot</button>
-  <button role="tab" data-tab="custom">Build your own</button>
-  <button role="tab" data-tab="saved">Saved</button>
-  <button role="tab" data-tab="live">Go live</button>
-  <button role="tab" data-tab="game">Play</button>
-  <button role="tab" data-tab="guide">Help</button>
-</nav>
+<!-- The black block: something needs you, or something just changed. Always here, on every page. -->
+<div id="notice" role="status" aria-live="polite"></div>
 
-<main>
-  <!-- HOME -->
-  <section class="tab-panel" id="tab-home" role="tabpanel">
-    <div class="hero">
-      <h2>See how a trading robot would have done, before you trust it with anything.</h2>
-      <p>Pick a robot, run it on real prices from 2001 to today, and compare it with simply buying and holding. Everything uses pretend money.</p>
+<main id="main">
+  <!-- TEST: the question, as a sentence, and its answer. Shared by one stock, a portfolio and your own rules. -->
+  <section id="ask" class="hidden" aria-label="Test a robot">
+    <div class="kinds" role="group" aria-label="What to test">
+      <button data-go="auto">One stock</button>
+      <button data-go="portfolio">A portfolio</button>
+      <button data-go="custom">Build your own</button>
     </div>
-    <div class="choices">
-      <button class="choice" data-go="auto">
-        <span class="choice-kicker">Start here</span>
-        <b>Test a stock bot</b>
-        <span>Pick a ready-made robot for one stock or fund. See every trade it would have made, and let the tuner search for its best settings.</span>
-        <span class="choice-go">Open Stock bot →</span>
-      </button>
-      <button class="choice" data-go="portfolio">
-        <span class="choice-kicker">Stocks, bonds, gold</span>
-        <b>Try a portfolio bot</b>
-        <span>Spread money across stocks, bonds, gold and more, or let the robot move between them every month.</span>
-        <span class="choice-go">Open Portfolio bot →</span>
-      </button>
-      <button class="choice" data-go="custom">
-        <span class="choice-kicker">For tinkerers</span>
-        <b>Build your own</b>
-        <span>Write your own buy and sell rules from simple building blocks, like "buy when the price rises above its 200-day average".</span>
-        <span class="choice-go">Open the builder →</span>
-      </button>
-      <button class="choice" data-go="game">
-        <span class="choice-kicker">Game</span>
-        <b>Beat the robot</b>
-        <span>Trade a hidden stretch of real history day by day, like the 1929 crash or 2008, against a robot and just holding. Can you do better?</span>
-        <span class="choice-go">Play →</span>
-      </button>
-      <button class="choice" data-go="live">
-        <span class="choice-kicker">Today's prices</span>
-        <b>Go live</b>
-        <span>Follow a robot on real prices as they happen, with a pretend account or a free practice account at a real broker.</span>
-        <span class="choice-go">Open Go live →</span>
-      </button>
-    </div>
-    <div class="card explain">
-      <h2>What the numbers mean</h2>
-      <dl class="glossary">
-        <div><dt>Money at the end</dt><dd>What $10,000 would have grown into.</dd></div>
-        <div><dt>Growth per year</dt><dd>The steady yearly rate that gets you there.</dd></div>
-        <div><dt>Worst drop</dt><dd>The biggest fall from a high point along the way: how scary the ride got.</dd></div>
-        <div><dt>Just holding</dt><dd>What you'd get by buying on day one and never selling. This is the number to beat.</dd></div>
-      </dl>
-    </div>
-    <div class="card callout">
-      <h2>The honest bottom line</h2>
-      <p>We trained robots on 26 years of data and tested them on years they never saw. None of them reliably earned more than simply holding an S&amp;P 500 index fund. The best ones had smaller crashes. Treat this as a place to learn, not a money machine, and not financial advice. <a href="#" data-go="guide">Read how the robots were tested</a>.</p>
+    <div class="ask-body">
+      <div class="ask-main">
+        <p class="sentence">If
+          <span class="slot" data-for="auto"><span class="slot-text" id="aStratText"></span><select id="aStrat" aria-label="Robot"></select></span>
+          <span class="slot" data-for="portfolio"><span class="slot-text" id="pStratText"></span><select id="pStrat" aria-label="Portfolio"></select></span>
+          <strong data-for="custom" id="cStratText"></strong>
+          had run
+          <span class="slot slot-money">$<span class="fit" data-value="10,000"><input id="mCapital" value="10,000" size="1" inputmode="numeric" autocomplete="off" aria-label="Starting money in dollars"></span></span>
+          <span id="mSymWrap">in <span class="slot"><span class="slot-text" id="mSymText"></span><select id="mSym" aria-label="Stock or fund"></select></span></span>
+          <span class="slot"><span class="slot-text" id="mPeriodText"></span><select id="mPeriod" aria-label="Years to test">
+            <option value="all">All years (2001 onward)</option>
+            <option value="20">Last 20 years</option>
+            <option value="10">Last 10 years</option>
+            <option value="5">Last 5 years</option>
+            <option value="3">Last 3 years</option>
+            <optgroup label="Long history (choose a 'since 1926' series)">
+              <option value="dep">1928–1949: Great Depression and war</option>
+              <option value="seventies">1966–1982: the inflation years</option>
+              <option value="post">1950–2000: the post-war boom</option>
+            </optgroup>
+            <option value="custom">Pick dates…</option>
+          </select></span>, you would have</p>
+        <div class="dates">
+          <label class="fld hidden" id="mStartWrap"><span>From</span><input type="date" id="mStart"></label>
+          <label class="fld hidden" id="mEndWrap"><span>To</span><input type="date" id="mEnd"></label>
+        </div>
+        <p class="hero-num" id="heroNum">&nbsp;</p>
+      </div>
+      <div class="ask-side">
+        <p class="meaning" id="heroMeaning"></p>
+        <div data-for="auto">
+          <button class="btn exam-btn" id="aRun">Find better settings</button>
+          <div class="progress hidden" id="aProgress"><div class="bar"><i></i></div><span></span></div>
+        </div>
+        <div data-for="portfolio">
+          <button class="btn exam-btn" id="pRun">Find better settings</button>
+          <p class="hint hidden" id="pFixedNote">A fixed mix has no settings to search. It just holds the same shares and tops them up.</p>
+          <div class="progress hidden" id="pProgress"><div class="bar"><i></i></div><span></span></div>
+        </div>
+        <div data-for="custom">
+          <button class="btn exam-btn" id="cRun">Find better settings</button>
+        </div>
+      </div>
     </div>
   </section>
 
-  <!-- Market settings shared by Stock bot, Portfolio bot and Build your own -->
-  <section class="market card hidden" id="marketBar" aria-label="Market settings">
-    <label class="fld grow" id="mSymWrap"><span>Stock or fund</span><select id="mSym"></select></label>
-    <label class="fld"><span>Years to test</span>
-      <select id="mPeriod">
-        <option value="all">All years (2001 onward)</option>
-        <option value="20">Last 20 years</option>
-        <option value="10">Last 10 years</option>
-        <option value="5">Last 5 years</option>
-        <option value="3">Last 3 years</option>
-        <optgroup label="Long history (choose a 'since 1926' series)">
-          <option value="dep">1928–1949: Great Depression and war</option>
-          <option value="seventies">1966–1982: the inflation years</option>
-          <option value="post">1950–2000: the post-war boom</option>
-        </optgroup>
-        <option value="custom">Pick dates…</option>
-      </select>
-    </label>
-    <label class="fld hidden" id="mStartWrap"><span>From</span><input type="date" id="mStart"></label>
-    <label class="fld hidden" id="mEndWrap"><span>To</span><input type="date" id="mEnd"></label>
-    <details class="more-settings">
-      <summary>Money and costs</summary>
-      <div class="more-grid">
-        <label class="fld"><span>Starting money $</span><input type="number" id="mCapital" min="100" step="100" value="10000"></label>
-        <label class="fld" title="Commission charged on every buy and every sell"><span>Fee per trade %</span><input type="number" id="mFee" min="0" max="5" step="0.01" value="0.05"></label>
-        <label class="fld" title="How much worse than the quoted price your order fills"><span>Price slippage %</span><input type="number" id="mSlip" min="0" max="5" step="0.01" value="0.05"></label>
+  <!-- TEST: one stock -->
+  <section class="tab-panel hidden" id="tab-auto" aria-label="One stock">
+    <div id="aExam" class="exam hidden"></div>
+    <div class="result-view">
+      <div id="aResults"></div>
+      <div class="next">
+        <button class="btn primary" id="aSave">Save to My robots</button>
+        <button class="btn" id="aLock">Test it on days that haven't happened yet</button>
       </div>
-      <div class="more-grid tax-row">
-        <label class="check"><input type="checkbox" id="mTaxOn"> Include estimated US tax on gains</label>
+      <details class="fold">
+        <summary>Its rules</summary>
+        <p class="desc" id="aDesc"></p>
+        <div id="aRules" class="rules-plain"></div>
+      </details>
+      <details class="fold">
+        <summary>Change its settings yourself</summary>
+        <p class="hint">Each setting is a <b>dial</b>. Change "Now" to try a value. Ticked dials are the ones the search may change, between the lowest and highest values.</p>
+        <div id="aDials" class="dials"></div>
+      </details>
+      <details class="fold">
+        <summary>How the sealed exam works</summary>
+        <p class="hint"><b>Find better settings</b> tries many settings on the older years only. The recent years stay sealed until you open them, so you can see whether it learned something real or just memorized the past.</p>
+        <div class="row3">
+          <label class="fld"><span>What counts as "best"</span><select id="aGoal"></select></label>
+          <label class="fld"><span>How hard to search</span>
+            <select id="aBudget"><option value="300">Quick (300 tries)</option><option value="1500" selected>Normal (1,500)</option><option value="5000">Thorough (5,000)</option></select></label>
+          <label class="fld"><span>Ignore settings with fewer than</span>
+            <select id="aMinTrades"><option value="1">1 trade</option><option value="3">3 trades</option><option value="5" selected>5 trades</option><option value="10">10 trades</option></select></label>
+        </div>
+        <label class="fld"><span>Study the first <b id="aSplitOut">70%</b> of the years, seal the rest</span>
+          <input type="range" id="aSplit" min="40" max="90" step="5" value="70"></label>
+        <p class="hint" id="aSplitDates"></p>
+      </details>
+    </div>
+  </section>
+
+  <!-- TEST: a portfolio -->
+  <section class="tab-panel hidden" id="tab-portfolio" aria-label="A portfolio">
+    <div id="pExam" class="exam hidden"></div>
+    <div class="result-view">
+      <div id="pResults"></div>
+      <div class="next">
+        <button class="btn primary" id="pSaveSetup">Save to My robots</button>
+        <button class="btn" id="pLock">Test it on days that haven't happened yet</button>
+      </div>
+      <div id="pFolds"></div>
+      <details class="fold" id="pEditFold">
+        <summary>Change what it holds</summary>
+        <p class="desc" id="pDesc"></p>
+        <div id="pEditor"></div>
+        <div class="btns"><button class="btn" id="pSaveAlgo">Save as my own portfolio</button></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- TEST: build your own -->
+  <section class="tab-panel hidden" id="tab-custom" aria-label="Build your own">
+    <div class="split">
+      <div class="builder" id="builder"></div>
+      <div class="results-col"><div id="cResults"></div></div>
+    </div>
+  </section>
+
+  <section id="costs" class="hidden" aria-label="Fees and tax">
+    <details class="fold">
+      <summary>Fees and tax</summary>
+      <div class="row3">
+        <label class="fld"><span>Fee per trade %</span><input type="number" id="mFee" min="0" max="5" step="0.01" value="0.05" aria-describedby="mFeeHint"><small class="fld-hint" id="mFeeHint">Commission charged on every buy and every sell</small></label>
+        <label class="fld"><span>Price slippage %</span><input type="number" id="mSlip" min="0" max="5" step="0.01" value="0.05" aria-describedby="mSlipHint"><small class="fld-hint" id="mSlipHint">How much worse than the quoted price your order fills</small></label>
+      </div>
+      <label class="check"><input type="checkbox" id="mTaxOn"> Include estimated US tax on gains</label>
+      <div class="row3">
         <label class="fld"><span>Short-term rate % (held under a year)</span><input type="number" id="mTaxSt" min="0" max="60" step="1" value="24"></label>
         <label class="fld"><span>Long-term rate % (held a year or more)</span><input type="number" id="mTaxLt" min="0" max="40" step="1" value="15"></label>
       </div>
       <p class="hint">Tax is estimated each year on sales, with losses offsetting gains. Just holding is taxed once, as if sold at the end. It isn't tax advice: real rates depend on your income and state.</p>
     </details>
+    <p class="honest">Nobody's robot is magic. We tested these on years they never saw, and none reliably earned more than simply holding an S&amp;P 500 index fund. The best ones had smaller crashes. <a href="#guide" data-go="guide">Read how they were tested</a>.</p>
   </section>
 
-  <!-- STOCK BOT -->
-  <section class="tab-panel hidden" id="tab-auto" role="tabpanel">
-    <div class="split">
-      <aside class="card controls">
-        <h2><span class="step">1</span> Choose a robot</h2>
-        <label class="fld"><span class="sr">Robot</span><select id="aStrat"></select></label>
-        <p class="desc" id="aDesc"></p>
-        <details class="fold">
-          <summary>What are its rules?</summary>
-          <div id="aRules" class="rules-plain"></div>
-        </details>
-        <details class="fold">
-          <summary>Adjust its settings</summary>
-          <p class="hint">Each setting is a <b>dial</b>. Change "Now" to try a value yourself. Ticked dials are the ones the tuner may change, between the lowest and highest values.</p>
-          <div id="aDials" class="dials"></div>
-        </details>
-
-        <h2><span class="step">2</span> Find its best settings, fairly</h2>
-        <p class="hint">The tuner tries many settings on the older years, then gives the winner a <b>surprise exam</b> on recent years it never saw. That shows whether it learned something real or just memorized the past.</p>
-        <button class="btn primary big" id="aRun">Find the best settings</button>
-        <div class="progress hidden" id="aProgress"><div class="bar"><i></i></div><span></span></div>
-        <details class="fold">
-          <summary>Exam options</summary>
-          <label class="fld"><span>What counts as "best"</span><select id="aGoal"></select></label>
-          <label class="fld"><span>Learn from the first <b id="aSplitOut">70%</b> of the years, then test on the rest</span>
-            <input type="range" id="aSplit" min="40" max="90" step="5" value="70"></label>
-          <p class="hint" id="aSplitDates"></p>
-          <div class="row2">
-            <label class="fld"><span>How hard to search</span>
-              <select id="aBudget"><option value="300">Quick (300 tries)</option><option value="1500" selected>Normal (1,500)</option><option value="5000">Thorough (5,000)</option></select></label>
-            <label class="fld"><span>Ignore settings with fewer than</span>
-              <select id="aMinTrades"><option value="1">1 trade</option><option value="3">3 trades</option><option value="5" selected>5 trades</option><option value="10">10 trades</option></select></label>
-          </div>
-        </details>
-      </aside>
-
-      <div class="results-col">
-        <div id="aExam" class="card exam hidden"></div>
-        <div id="aResults"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- PORTFOLIO BOT -->
-  <section class="tab-panel hidden" id="tab-portfolio" role="tabpanel">
-    <div class="split">
-      <aside class="card controls" id="pControls">
-        <h2><span class="step">1</span> Choose a portfolio</h2>
-        <label class="fld"><span class="sr">Portfolio</span><select id="pStrat"></select></label>
-        <p class="desc" id="pDesc"></p>
-        <details class="fold" id="pEditFold">
-          <summary>Change what it holds</summary>
-          <div id="pEditor"></div>
-        </details>
-
-        <h2><span class="step">2</span> Find its best settings, fairly</h2>
-        <p class="hint">Only portfolios that move money around (momentum or trend) have settings to tune. The exam works the same as for stock bots: learn on the older years, test on the rest.</p>
-        <button class="btn primary big" id="pRun">Find the best settings</button>
-        <div class="progress hidden" id="pProgress"><div class="bar"><i></i></div><span></span></div>
-        <div class="btn-row">
-          <button class="btn" id="pSaveAlgo">Save to My portfolios</button>
-          <button class="btn" id="pSaveSetup">Save setup</button>
-          <button class="btn" id="pLock">Lock in forward test</button>
-        </div>
-      </aside>
-      <div class="results-col">
-        <div id="pExam" class="card exam hidden"></div>
-        <div id="pResults"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- BUILD YOUR OWN -->
-  <section class="tab-panel hidden" id="tab-custom" role="tabpanel">
-    <div class="split">
-      <aside class="card controls builder" id="builder"></aside>
-      <div class="results-col"><div id="cResults"></div></div>
-    </div>
-  </section>
-
-  <!-- SAVED -->
-  <section class="tab-panel hidden" id="tab-saved" role="tabpanel">
-    <div class="card">
-      <div class="card-head">
-        <h2>Saved setups</h2>
-        <div class="btns">
-          <button class="btn" id="sExport">Download a backup</button>
-          <label class="btn">Load a backup<input type="file" id="sImport" accept="application/json" hidden></label>
-        </div>
-      </div>
-      <p class="hint">A setup is a robot with its exact settings and years. Tick up to five to compare them side by side. Everything is kept in this browser only.</p>
-      <div id="sList"></div>
-    </div>
-    <div class="card" id="sCompareCard">
-      <h2>What $10,000 would have grown to</h2>
+  <!-- MY ROBOTS -->
+  <section class="tab-panel hidden" id="tab-saved" aria-label="My robots">
+    <h2 class="page-title" id="sTitle">My robots</h2>
+    <div id="sList"></div>
+    <section class="part hidden" id="sCompareCard">
+      <h3>What $10,000 would have grown to</h3>
       <div id="sLegend" class="legend"></div>
       <div id="sChart" class="chart chart-md"></div>
       <div id="sTable"></div>
-    </div>
-    <div class="card">
-      <h2>My robots</h2>
-      <p class="hint">Stock robots you built or changed in <b>Build your own</b>, and portfolios you saved.</p>
+    </section>
+    <section class="part" id="sAlgosPart">
+      <h3>Robots you built</h3>
       <div id="sAlgos"></div>
-    </div>
+    </section>
+    <section class="part hidden" id="sBinPart">
+      <h3>Recently deleted</h3>
+      <div id="sBin"></div>
+    </section>
+    <section class="part">
+      <h3>Backup</h3>
+      <p class="hint">Everything is kept in this browser only. Download a copy to move it to another device or keep it safe.</p>
+      <div class="btns">
+        <button class="btn" id="sExport">Download a backup</button>
+        <label class="btn">Load a backup<input type="file" id="sImport" accept="application/json" class="sr"></label>
+      </div>
+    </section>
   </section>
 
-  <!-- GAME -->
-  <section class="tab-panel hidden" id="tab-game" role="tabpanel">
-    <div class="card" id="gSetup">
-      <h2>Beat the robot</h2>
-      <p>You get a hidden stretch of real market history. Each day, decide whether to be invested or in cash. Your orders fill at the next day's price, just like the robots'. You start with $10,000 in cash. The dates and the name stay secret until the end, and prices are scaled to start at 100.</p>
+  <!-- PLAY -->
+  <section class="tab-panel hidden" id="tab-game" aria-label="Play">
+    <div id="gSetup">
+      <h2 class="page-title">Beat the robot</h2>
+      <p class="lede">You get a hidden stretch of real market history and $10,000. Each day, decide whether to be invested or in cash. The dates and the name stay secret until the end.</p>
       <div class="row3">
         <label class="fld"><span>Challenge</span><select id="gMode"><option value="random">A random stretch of history</option><option value="crash">A famous crash</option></select></label>
         <label class="fld"><span>Length (random stretches)</span><select id="gLen"><option value="126">6 months</option><option value="252" selected>1 year</option><option value="504">2 years</option></select></label>
@@ -245,58 +207,69 @@
       </div>
       <button class="btn primary big" id="gStart">Start</button>
       <p class="hint" id="gStats"></p>
+      <p class="hint">Orders fill at the next day's price, just like the robots'. Prices are scaled to start at 100.</p>
     </div>
-    <div class="card hidden" id="gPlay">
-      <div class="card-head"><h2 id="gDay">Day 0</h2><span class="muted" id="gPos"></span></div>
-      <div class="tiles main">
-        <div class="tile"><div class="lab">You</div><div class="val" id="gYou">$10,000</div></div>
-        <div class="tile"><div class="lab">The robot</div><div class="val" id="gRobotM">$10,000</div><div class="cmp">Its trades are a secret until the end</div></div>
-        <div class="tile"><div class="lab">Just holding</div><div class="val" id="gHold">$10,000</div></div>
+    <div class="hidden" id="gPlay">
+      <div id="gEnd" class="hidden" tabindex="-1"></div>
+      <div class="game-head"><span id="gDay">Day 0</span><span id="gPos"></span></div>
+      <div class="scores">
+        <div class="score you"><span>You</span><b id="gYou">$10,000</b></div>
+        <div class="score"><span>The robot</span><b id="gRobotM">$10,000</b></div>
+        <div class="score"><span>Just holding</span><b id="gHold">$10,000</b></div>
       </div>
       <div class="chart chart-lg" id="gChart"></div>
-      <div class="btns game-btns">
-        <button class="btn primary" id="gBuy">Buy (B)</button>
-        <button class="btn danger-solid" id="gSell">Sell (S)</button>
-        <button class="btn" id="gNext">Next day (→)</button>
-        <button class="btn" id="gAuto">▶ Play</button>
-        <label class="muted">Speed <select id="gSpeed"><option value="2">Slow</option><option value="5" selected>Normal</option><option value="12">Fast</option></select></label>
+      <div class="game-btns" id="gBtns">
+        <button class="btn primary" id="gBuy">Buy</button>
+        <button class="btn" id="gSell">Sell</button>
+        <button class="btn" id="gNext">Next day</button>
+        <button class="btn" id="gAuto">Play</button>
+        <label class="check">Speed <select id="gSpeed"><option value="2">Slow</option><option value="5" selected>Normal</option><option value="12">Fast</option></select></label>
       </div>
-      <p class="hint">Keys: B to buy, S to sell, → for the next day, space to play or pause.</p>
-      <div id="gEnd" class="hidden"></div>
+      <p class="hint" id="gKeys">Keys: B to buy, S to sell, → for the next day, space to play or pause. The robot's trades are a secret until the end.</p>
     </div>
   </section>
 
-  <!-- GO LIVE -->
-  <section class="tab-panel hidden" id="tab-live" role="tabpanel">
-    <div class="card live-intro">
-      <h2>Test a robot on days that haven't happened yet</h2>
-      <p>Past results can fool you, so the real test is the future. Three ways, from easiest to most real:</p>
-      <div class="jump">
-        <a href="#fwdCard" class="jump-link"><b>1. Forward test</b><span>Lock in a robot today; it's scored on each new day. No sign-up.</span></a>
-        <a href="#watchCard" class="jump-link"><b>2. Watch live</b><span>Follow real prices during market hours. Needs a free price key.</span></a>
-        <a href="#botCard" class="jump-link"><b>3. Daily bot</b><span>Trades a free practice account every weekday, even with your computer off.</span></a>
+  <!-- LIVE -->
+  <section class="tab-panel hidden" id="tab-live" aria-label="Live">
+    <div class="live-head">
+      <div>
+        <h2 class="page-title">Test a robot on days that haven't happened yet</h2>
+        <p class="lede">Past results can fool you, so the real test is the future. Everything here uses practice money.</p>
       </div>
+      <button class="btn" id="killBtn">Stop everything</button>
     </div>
+    <div id="killOut" class="stop hidden"></div>
 
-    <div class="card kill" id="killCard">
-      <div class="card-head"><h2>Stop everything</h2><button class="btn danger-solid" id="killBtn">Stop everything</button></div>
-      <p class="hint">One button for when you want it all to stop: it stops Live watch, and (if Alpaca is connected) cancels every open order and sells everything in your Alpaca practice account. Then it shows the one change that pauses the daily bot.</p>
-      <div id="killOut"></div>
-    </div>
-
-    <div class="card" id="fwdCard">
-      <div class="card-head"><h2>1. Forward tests</h2></div>
-      <p class="hint">Press <b>Lock in forward test</b> on any robot or portfolio. Its settings are frozen, and it's scored only on trading days after that. The scores update every weeknight.</p>
+    <section class="part" id="fwdCard">
+      <h3>Forward tests</h3>
+      <p class="hint">Settings are frozen the day you start, and the score only counts trading days after that. It updates every weeknight. No sign-up.</p>
       <div id="fwdList"></div>
-    </div>
+    </section>
 
-    <div class="card" id="watchCard">
-      <div class="card-head"><h2>2. Watch live</h2><span class="pill" id="mktStatus">Market status unknown</span></div>
+    <section class="part" id="botCard">
+      <div class="part-head"><h3>The daily robot</h3><span class="pill" id="botStatus">Checking…</span></div>
+      <p class="hint">Trades a free Alpaca practice account every weekday, even with your computer off. It runs at about <b class="run-hour">10am</b> New York time and decides using yesterday's closing prices, just like the tests. Portfolios rebalance on the first trading day of each month.</p>
+      <div id="botBody"></div>
+      <details class="fold setup">
+        <summary>Set it up (one time)</summary>
+        <ol>
+          <li><b>Store your Alpaca keys in GitHub's locked storage.</b> Open <a href="https://github.com/Just-Rice/trading-lab/settings/secrets/actions" target="_blank" rel="noopener">the repository's secrets page</a>, press <b>New repository secret</b> and add two:
+            <code>ALPACA_KEY_ID</code> (your Key ID) and <code>ALPACA_SECRET_KEY</code> (your secret key). Nobody else can read these.</li>
+          <li><b>Choose what the robot trades.</b> Tick forward tests below, give each a budget, then press <b>Make robot settings</b>.</li>
+          <li><b>Paste the settings into GitHub.</b> Press <b>Copy</b>, open <a href="https://github.com/Just-Rice/trading-lab/edit/main/live/bot.json" target="_blank" rel="noopener">live/bot.json on GitHub</a>, replace everything with what you copied, and press <b>Commit changes</b>.</li>
+          <li>Done. To try it straight away during market hours, open <a href="https://github.com/Just-Rice/trading-lab/actions/workflows/auto-trade.yml" target="_blank" rel="noopener">the robot's page on GitHub</a> and press <b>Run workflow</b>.</li>
+        </ol>
+        <div id="botMaker"></div>
+      </details>
+    </section>
+
+    <section class="part" id="watchCard">
+      <div class="part-head"><h3>Watch a robot live</h3><span class="pill" id="mktStatus">Market status unknown</span></div>
       <p class="hint">Needs a free price key from Finnhub or Alpaca. Add one under <a href="#accountsCard">Connect accounts</a> below. The market is open 9:30am–4pm New York time, weekdays.</p>
       <div class="row3">
         <label class="fld grow"><span>Robot</span><select id="wAlgo"></select></label>
         <label class="fld"><span>Stock or fund</span><select id="wSym"></select></label>
-        <label class="fld" title="The most the robot puts into one purchase. For the pretend account it is also the starting money when you reset it."><span>Budget $</span><input type="number" id="wBudget" min="1" step="100" value="10000"></label>
+        <label class="fld"><span>Budget $</span><input type="number" id="wBudget" min="1" step="100" value="10000" aria-describedby="wBudgetHint"><small class="fld-hint" id="wBudgetHint">The most the robot puts into one purchase. For the pretend account it is also the starting money when you reset it.</small></label>
       </div>
       <details class="fold">
         <summary>Where prices and orders go</summary>
@@ -308,7 +281,7 @@
         </div>
         <p class="hint">The robot checks its rules on "today so far", as if the latest price were the close. If they're met, it trades at the live price, at most one buy and one sell per stock per day. It only runs while this tab is open.</p>
       </details>
-      <div class="btns"><button class="btn primary" id="wStart">Start watching</button><button class="btn" id="wStop" disabled>Stop</button><button class="btn ghost" id="wReset">Reset pretend account</button></div>
+      <div class="btns"><button class="btn primary" id="wStart">Start watching</button><button class="btn" id="wStop" disabled>Stop watching</button><button class="btn ghost" id="wReset">Reset pretend account</button></div>
       <div class="watch-grid hidden" id="wBody">
         <div class="watch-main">
           <div class="quote"><span class="q-sym" id="wQSym"></span><span class="q-px" id="wQPx">–</span><span class="q-chg" id="wQChg"></span><span class="q-time" id="wQTime"></span></div>
@@ -325,33 +298,16 @@
         <summary>Activity</summary>
         <ol class="log" id="wLog"></ol>
       </details>
-    </div>
+    </section>
 
-    <div class="card" id="botCard">
-      <div class="card-head"><h2>3. Automatic daily bot</h2><span class="pill" id="botStatus">Checking…</span></div>
-      <p class="hint">A scheduled job on GitHub runs at about <b>11am New York time</b> every trading day and places orders on your <b>Alpaca practice account</b>. It decides using yesterday's closing prices, just like the tests. Portfolio bots rebalance on the first trading day of each month.</p>
-      <div id="botBody"></div>
-      <details class="fold setup">
-        <summary>Set it up (one time)</summary>
-        <ol>
-          <li><b>Store your Alpaca keys in GitHub's locked storage.</b> Open <a href="https://github.com/Just-Rice/trading-lab/settings/secrets/actions" target="_blank" rel="noopener">the repository's secrets page</a>, press <b>New repository secret</b> and add two:
-            <code>ALPACA_KEY_ID</code> (your Key ID) and <code>ALPACA_SECRET_KEY</code> (your secret key). Nobody else can read these.</li>
-          <li><b>Choose what the bot trades.</b> Tick forward tests below, give each a budget, then press <b>Make bot settings</b>.</li>
-          <li><b>Paste the settings into GitHub.</b> Press <b>Copy</b>, open <a href="https://github.com/Just-Rice/trading-lab/edit/main/live/bot.json" target="_blank" rel="noopener">live/bot.json on GitHub</a>, replace everything with what you copied, and press <b>Commit changes</b>.</li>
-          <li>Done. To try it straight away during market hours, open <a href="https://github.com/Just-Rice/trading-lab/actions/workflows/auto-trade.yml" target="_blank" rel="noopener">the bot's page on GitHub</a> and press <b>Run workflow</b>.</li>
-        </ol>
-        <div id="botMaker"></div>
-      </details>
-    </div>
-
-    <div class="card" id="alertsCard">
-      <div class="card-head"><h2>Alerts on your phone</h2><span class="pill" id="ntfyStatus">Off</span></div>
+    <section class="part" id="alertsCard">
+      <div class="part-head"><h3>Alerts on your phone</h3><span class="pill" id="ntfyStatus">Off</span></div>
       <p class="hint">Get a notification whenever a robot trades. It uses <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a>, a free notification app with no sign-up.</p>
       <ol class="steps-inline">
         <li>Install the <b>ntfy</b> app (App Store or Google Play), or open <a href="https://ntfy.sh/app" target="_blank" rel="noopener">ntfy.sh/app</a> in a browser.</li>
         <li>Press <b>Make a private channel name</b> below. Anyone who knows the name can read the alerts, so keep it to yourself.</li>
         <li>In the app, press <b>+</b> and subscribe to that exact name, then press <b>Send a test</b>.</li>
-        <li>For the daily bot: add it as a GitHub secret named <code>NTFY_TOPIC</code> on <a href="https://github.com/Just-Rice/trading-lab/settings/secrets/actions" target="_blank" rel="noopener">the secrets page</a>.</li>
+        <li>For the daily robot: add it as a GitHub secret named <code>NTFY_TOPIC</code> on <a href="https://github.com/Just-Rice/trading-lab/settings/secrets/actions" target="_blank" rel="noopener">the secrets page</a>.</li>
       </ol>
       <div class="row3">
         <label class="fld grow"><span>Channel name</span><input id="ntfyTopic" autocomplete="off" spellcheck="false" placeholder="tradinglab-…"></label>
@@ -359,10 +315,10 @@
       </div>
       <label class="check"><input type="checkbox" id="ntfyWatch" checked> Also alert me when Live watch trades</label>
       <p class="hint" id="ntfyMsg"></p>
-    </div>
+    </section>
 
-    <div class="card" id="accountsCard">
-      <h2>Connect accounts</h2>
+    <section class="part" id="accountsCard">
+      <h3>Connect accounts</h3>
       <p class="hint">Keys stay in this browser and are sent only to the service they belong to. They're never put on the public site.</p>
 
       <details class="fold acct" id="fhCard">
@@ -380,7 +336,7 @@
 
       <details class="fold acct" id="alpacaCard">
         <summary><span>Alpaca: practice trading account</span><span class="pill" id="alpStatus">Not connected</span></summary>
-        <p class="hint">Needed to send orders to a practice account and for the daily bot. It can also supply live prices.</p>
+        <p class="hint">Needed to send orders to a practice account and for the daily robot. It can also supply live prices.</p>
         <details id="alpHelp">
           <summary>How to get a free Alpaca practice key (about 3 minutes)</summary>
           <ol>
@@ -401,18 +357,26 @@
         </div>
         <p class="hint" id="alpMsg"></p>
       </details>
-    </div>
+    </section>
 
-    <div class="card" id="acctCard">
-      <div class="card-head"><h2>Your Alpaca practice account</h2><button class="btn" id="acctRefresh">Refresh</button></div>
+    <section class="part" id="acctCard">
+      <div class="part-head"><h3>Your Alpaca practice account</h3><button class="btn" id="acctRefresh">Refresh</button></div>
       <div id="acctBody"><p class="hint">Connect Alpaca above to see your practice account's money, positions and recent orders.</p></div>
-    </div>
+    </section>
+
   </section>
 
   <!-- GUIDE -->
-  <section class="tab-panel hidden guide" id="tab-guide" role="tabpanel">
-    <div class="card prose">
-      <h2>Help: how the Trading Lab works</h2>
+  <section class="tab-panel hidden guide" id="tab-guide" aria-label="How it works">
+    <div class="prose">
+      <h2 class="page-title">How Trading Lab works</h2>
+      <h3>What the numbers mean</h3>
+      <dl class="glossary">
+        <div><dt>Money at the end</dt><dd>What your starting money would have grown into.</dd></div>
+        <div><dt>Growth per year</dt><dd>The steady yearly rate that gets you there.</dd></div>
+        <div><dt>Worst drop</dt><dd>The biggest fall from a high point along the way: how scary the ride got.</dd></div>
+        <div><dt>Just holding</dt><dd>What you'd get by buying on day one and never selling. This is the number to beat.</dd></div>
+      </dl>
       <h3>The robot</h3>
       <p>A strategy is a set of <b>buy rules</b> and <b>sell rules</b>. Every trading day, after the market closes, the robot checks its rules against that day's prices. If the buy rules are met and it holds nothing, it buys at the <b>next morning's opening price</b>. If the sell rules are met while it holds the stock, it sells the next morning. Waiting until the next open matters: it means the robot never acts on a price it couldn't have known yet.</p>
       <p>It trades one stock at a time, only buys (no betting on prices falling), and holds cash when it's out of the market. Cash earns nothing, to keep things simple.</p>
@@ -434,7 +398,7 @@
         <li><b>Return ÷ drop</b>: yearly growth divided by the worst drop.</li>
         <li><b>Buy &amp; hold</b>: what you'd get by simply buying on day one and never selling. This is the number to beat.</li>
       </ul>
-      <h3>Why the "hidden exam" matters</h3>
+      <h3 id="exam">Why the sealed exam matters</h3>
       <p>If you try thousands of settings, some will look amazing on the past purely by luck. That's like acing a test because you saw the answer key. The fix is to split the years. The tuner may only look at the <b>older</b> part. The winner is then tested on the <b>recent</b> part it never saw. If it does about as well there, it probably found something real. If it falls apart, it memorized noise.</p>
       <p>Signs of a trustworthy result: the exam score is close to the training score; many of the top 10 settings also pass the exam; and on the heatmap the best spot sits in a broad bright area, not a single lucky square.</p>
       <h3 id="shield">The researched bot: Crash shield</h3>
@@ -451,7 +415,7 @@
         <li>the price is more than 6% below its 200-day average;</li>
         <li>the price fell more than 4% over the last 15 trading days.</li>
       </ul>
-      <p>It buys back as soon as the price is above its 200-day average again, <b>or</b> the last 15 days are positive. Every number is a dial, so you can tune it yourself in Auto-tune.</p>
+      <p>It buys back as soon as the price is above its 200-day average again, <b>or</b> the last 15 days are positive. Every number is a dial, so you can search for your own settings on the <a href="#" data-go="auto">Test page</a>.</p>
       <div class="tbl-wrap"><table class="data">
         <thead><tr><th class="l" rowspan="2">Years<br><span class="muted">median of 10 funds</span></th><th colspan="2">Growth per year</th><th colspan="2">Worst drop</th></tr>
           <tr><th>Shield</th><th>Holding</th><th>Shield</th><th>Holding</th></tr></thead>
@@ -461,7 +425,7 @@
           <tr><td class="l">2021–2026 · final exam</td><td class="down">12.2%</td><td>14.3%</td><td class="down">29%</td><td>26%</td></tr>
           <tr><td class="l">2000–2026 · everything</td><td>8.6%</td><td>8.9%</td><td class="up">39%</td><td>57%</td></tr>
         </tbody></table></div>
-      <p><b>The honest verdict.</b> Over 26 years it earned about the same as holding and cut the worst crash by about a third. On the S&amp;P 500 fund, $10,000 became about $85,600 against $92,500 for holding, with a worst drop of 34% instead of 55%. It did <b>not</b> pass the final exam: in 2021–2026 it trailed holding. Think of it as insurance.</p>
+      <p><b>The honest verdict.</b> Over 26 years it earned about the same as holding and cut the worst crash by about a third. In that study, $10,000 in the S&amp;P 500 fund became about $85,600 against $92,500 for holding, with a worst drop of 34% instead of 55%. It did <b>not</b> pass the final exam: in 2021–2026 it trailed holding. Think of it as insurance.</p>
       <ul>
         <li><b>Where it paid off:</b> slow crashes, like 2002 (−13% vs −22%) and 2008 (−17% vs −37%).</li>
         <li><b>Where it cost you:</b> sudden drops that bounced straight back, like 2011 (−22% vs +2%) and 2025 (+4% vs +18%).</li>
@@ -553,7 +517,7 @@
       <h3 id="tools">Tools for honest testing</h3>
       <ul>
         <li><b>History back to 1926.</b> Pick <i>US stock market since 1926</i> in the stock list, or <i>Whole US market since 1926</i> for a boost bot, then choose an era like the Great Depression in "Years to test". It is Ken French's research data (the whole US market, with dividends), continued with the S&amp;P 500 fund after the research data ends. It has one price per day, so trades happen at the next day's close. Over 1928–2026 the Crash shield grew 10.2% a year against 10.0% for holding, with a worst drop of 54% against 84%.</li>
-        <li><b>Taxes.</b> Under "Money and costs", switch on estimated US tax. Gains held under a year are taxed at the short-term rate, the rest at the long-term rate. Losses offset gains, and tax is paid each year end. Just holding is taxed once, as if sold at the end, which is why trading robots usually fall further behind after tax. For example, the Crash shield on SPY drops from about $85,000 to $65,000 after tax. It is an estimate, not tax advice.</li>
+        <li><b>Taxes.</b> Under "Fees and tax", switch on estimated US tax. Gains held under a year are taxed at the short-term rate, the rest at the long-term rate. Losses offset gains, and tax is paid each year end. Just holding is taxed once, as if sold at the end, which is why trading robots usually fall further behind after tax. For example, the Crash shield on SPY drops from about $85,000 to $65,000 after tax. It is an estimate, not tax advice.</li>
         <li><b>How much was luck?</b> Under any result, this runs the robot and just holding through 300 alternative histories. Each keeps every real day but shuffles year-long chunks into a new order. If a robot only wins in the real order, the win may have been luck. The Crash shield on SPY ended with more money than holding in about a quarter of them, and had a smaller worst drop in about 85%: crash insurance, not a money-maker. Shuffling breaks up some long trends, so trend robots look a little worse here than in real markets.</li>
         <li><b>Beat the robot</b> (the Play tab). Trade a hidden stretch of history yourself and see whether you do better than a robot and just holding.</li>
       </ul>
@@ -571,13 +535,19 @@
   </section>
 </main>
 
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<footer class="foot">
+  <span class="data-stamp" id="dataStamp">Loading prices…</span>
+  <a href="#guide" data-go="guide">How it works, and what the research found</a>
+  <span>A place to learn. Not financial advice.</span>
+</footer>
 
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="js/vendor/lightweight-charts-4.2.3.js"></script>
 <script src="js/core.js"></script>
 <script src="js/alpaca.js"></script>
 <script src="js/finnhub.js"></script>
+<script src="js/notice.js"></script>
 <script src="js/charts.js"></script>
+<script src="js/exam.js"></script>
 <script src="js/builder.js"></script>
 <script src="js/app.js"></script>
 <script src="js/portfolio.js"></script>
