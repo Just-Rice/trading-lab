@@ -10,7 +10,7 @@
   'use strict';
   const el = document.getElementById('notice');
   const standing = new Map();
-  const LINGER = 6000;
+  const LINGER = 6000, LINGER_ACTION = 20000;
   let now = null, timer = 0;
 
   function draw() {
@@ -46,7 +46,7 @@
     now = typeof n === 'string' ? { title: n } : n;
     clearTimeout(timer);
     const acts = now.actions && now.actions.length;
-    if (!acts || now.brief) timer = setTimeout(() => { now = null; draw(); }, acts ? LINGER * 2 : LINGER);
+    if (!acts || now.brief) timer = setTimeout(() => { now = null; draw(); }, acts ? LINGER_ACTION : LINGER);
     draw();
   }
   function stand(id, n) { standing.delete(id); standing.set(id, n); draw(); }

@@ -241,9 +241,14 @@
     $('cStratText').textContent = S.edit.strat ? S.edit.strat.name : '';
     $('mSymText').textContent = placeName(S.market.sym);
     $('mPeriodText').textContent = periodText(ok ? r : null);
-    $('mCapital').style.width = Math.max(4, String(S.market.capital).length + 1) + 'ch';
+    if (document.activeElement !== $('mCapital')) $('mCapital').value = S.market.capital.toLocaleString('en-US');
+    sizeCapital();
+    $('main').classList.toggle('no-answer', !!(r && r.error));
     if (r) { roll($('heroNum'), ok ? r.final : null); $('heroMeaning').innerHTML = ok ? meaning(r) : esc(r.error); }
   }
+  // The box is as wide as what's in it, so it reads as a word in the sentence.
+  function sizeCapital() { $('mCapital').parentElement.dataset.value = $('mCapital').value || '0'; }
+  $('mCapital').addEventListener('input', sizeCapital);
   // Numbers roll to their new value, so a change is something you see happen.
   let rolling = 0;
   function roll(el, to) {
@@ -274,7 +279,7 @@
     if (!metaOf(m.sym)) m.sym = 'SPY';
     sel.value = m.sym; $('mPeriod').value = m.period;
     $('mStart').value = m.start; $('mEnd').value = m.end;
-    $('mCapital').value = m.capital; $('mFee').value = m.fee; $('mSlip').value = m.slip;
+    $('mFee').value = m.fee; $('mSlip').value = m.slip;
     m.tax = Object.assign({ on: false, st: 24, lt: 15 }, m.tax || {});
     $('mTaxOn').checked = m.tax.on; $('mTaxSt').value = m.tax.st; $('mTaxLt').value = m.tax.lt;
     const showCustom = () => { const c = m.period === 'custom'; $('mStartWrap').classList.toggle('hidden', !c); $('mEndWrap').classList.toggle('hidden', !c); };
@@ -283,7 +288,7 @@
       m.sym = sel.value; m.period = $('mPeriod').value;
       if (m.period === 'custom' && !m.start) { const t = metaOf(m.sym); m.start = t.from; m.end = t.to; $('mStart').value = m.start; $('mEnd').value = m.end; }
       m.start = $('mStart').value; m.end = $('mEnd').value;
-      m.capital = Math.max(100, +$('mCapital').value || 10000);
+      m.capital = Math.max(100, +$('mCapital').value.replace(/[^\d.]/g, '') || 10000);
       m.fee = Math.max(0, +$('mFee').value || 0); m.slip = Math.max(0, +$('mSlip').value || 0);
       m.tax = { on: $('mTaxOn').checked, st: Math.max(0, +$('mTaxSt').value || 0), lt: Math.max(0, +$('mTaxLt').value || 0) };
       showCustom(); persist(); drawHero(); marketChanged();
@@ -450,13 +455,13 @@
     const R = autoResult, st = TL.withValues(R.strat, R.pick.values);
     delete st.builtin; st.id = newId('c'); st.name = freshName(`${shortName(R.strat)}, new settings`);
     S.custom.push(st); persist(); refreshStrategyLists(); setExam('auto', false);
-    TLNotice.show({ title: 'Kept the original settings.', body: `The new ones are in My robots as "${st.name}".`, actions: [{ label: 'Undo', run: () => { S.custom = S.custom.filter(c => c.id !== st.id); persist(); refreshStrategyLists(); backToExam(); } }] });
+    TLNotice.show({ title: 'Kept the original settings.', body: `The new ones are in My robots as "${st.name}".`, brief: true, actions: [{ label: 'Undo', run: () => { S.custom = S.custom.filter(c => c.id !== st.id); persist(); refreshStrategyLists(); backToExam(); } }] });
   }
   function useNew() {
     const R = autoResult, before = TL.clone(S.auto.strat);
     for (const [k, v] of Object.entries(R.pick.values)) if (S.auto.strat.params[k]) S.auto.strat.params[k].v = v;
     persist(); renderAutoControls(); setExam('auto', false); refreshAuto();
-    TLNotice.show({ title: `${shortName(R.strat)} now uses the new settings.`, body: valuesText(R.strat, R.pick.values), actions: [{ label: 'Undo', run: () => { S.auto.strat = before; persist(); renderAutoControls(); refreshAuto(); backToExam(); } }] });
+    TLNotice.show({ title: `${shortName(R.strat)} now uses the new settings.`, body: valuesText(R.strat, R.pick.values), brief: true, actions: [{ label: 'Undo', run: () => { S.auto.strat = before; persist(); renderAutoControls(); refreshAuto(); backToExam(); } }] });
   }
   // What sits under an opened exam: other things to do with it, and everything the search tried.
   function examMore(el) {
@@ -519,7 +524,7 @@
   function initCustom() {
     if (!S.edit.strat) {
       const st = TL.clone(TL.RECIPES[0]);
-      delete st.builtin; st.name += ' (my version)'; st.id = 'c' + Date.now().toString(36);
+      delete st.builtin; st.name = shortName(st) + ', my version'; st.id = 'c' + Date.now().toString(36);
       S.edit = { strat: st, sourceId: null };
     }
     renderBuilder();
@@ -574,7 +579,7 @@
   }
   function openInBuilder(st, sourceId) {
     delete st.builtin;
-    if (!sourceId && TL.RECIPES.some(r => r.id === st.id)) { st.name = st.name + ' (my version)'; st.id = 'c' + Date.now().toString(36); st.builtin = false; }
+    if (!sourceId && TL.RECIPES.some(r => r.id === st.id)) { st.name = shortName(st) + ', my version'; st.id = 'c' + Date.now().toString(36); st.builtin = false; }
     S.edit = { strat: st, sourceId };
     persist();
     showTab('custom');
@@ -757,7 +762,7 @@
   function openSetup(x) {
     Object.assign(S.market, { sym: x.kind === 'portfolio' ? S.market.sym : x.sym, period: 'custom', start: TL.dayToISO(x.fromDay), end: TL.dayToISO(x.toDay), capital: x.capital, fee: x.fee, slip: x.slip });
     $('mSym').value = S.market.sym; $('mPeriod').value = 'custom'; $('mStart').value = S.market.start; $('mEnd').value = S.market.end;
-    $('mCapital').value = x.capital; $('mFee').value = x.fee; $('mSlip').value = x.slip;
+    $('mFee').value = x.fee; $('mSlip').value = x.slip;
     $('mStartWrap').classList.remove('hidden'); $('mEndWrap').classList.remove('hidden');
     const st = TL.clone(x.strat);
     persist(); autoStale = true; customStale = true;

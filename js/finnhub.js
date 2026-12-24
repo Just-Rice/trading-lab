@@ -1,5 +1,5 @@
 /* Finnhub client for live US stock prices (free plan): quotes, market status and a
- * live trade stream. Used by the Live tab as an alternative to Alpaca's price feed. */
+ * live trade stream. Used by the Live page as an alternative to Alpaca's price feed. */
 (function (root) {
   'use strict';
   const API = 'https://finnhub.io/api/v1';

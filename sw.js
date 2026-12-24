@@ -5,7 +5,14 @@
 const CACHE = 'trading-lab-v1';
 const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 
-self.addEventListener('install', () => self.skipWaiting());
+// Enough to open the page and test a robot. Other prices are kept once they have been looked at.
+const SHELL = ['./', 'css/styles.css', 'data/manifest.json', 'data/SPY.json', 'js/vendor/lightweight-charts-4.2.3.js',
+  ...['core', 'alpaca', 'finnhub', 'notice', 'charts', 'exam', 'builder', 'app', 'portfolio', 'game', 'live', 'tuner-worker'].map(f => `js/${f}.js`)];
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
+});
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener('fetch', (e) => {

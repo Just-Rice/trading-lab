@@ -1,6 +1,6 @@
 /* Rule builder: edits a strategy object in place.
  * Every number in a rule can be fixed or linked to a "dial" (strategy.params),
- * which the auto-tuner is allowed to turn. */
+ * which the search is allowed to turn. */
 (function () {
   'use strict';
   const { esc } = window.TLCharts;

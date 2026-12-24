@@ -123,6 +123,8 @@
     $('gYou').textContent = fmt.money(you); $('gRobotM').textContent = fmt.money(robot); $('gHold').textContent = fmt.money(hold);
     const x = stats(); x.played++; if (you > robot) x.beatRobot++; if (you > hold) x.beatHold++; saveStats(x);
     setMarkers(true);
+    // Pull back to show the whole stretch.
+    chart.chart.timeScale().fitContent();
     const meta = A.metaOf(G.s.sym);
     const what = G.pick.name ? `${G.pick.name}, traded on ${meta ? meta.n : G.s.sym}` : (meta ? meta.n : G.s.sym);
     const best = you >= Math.max(robot, hold), gap = fmt.money(Math.abs(you - Math.max(robot, hold)));

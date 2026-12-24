@@ -48,7 +48,7 @@
           <span class="slot" data-for="portfolio"><span class="slot-text" id="pStratText"></span><select id="pStrat" aria-label="Portfolio"></select></span>
           <strong data-for="custom" id="cStratText"></strong>
           had run
-          <span class="slot slot-money">$<input type="number" id="mCapital" min="100" step="100" value="10000" inputmode="numeric" aria-label="Starting money in dollars"></span>
+          <span class="slot slot-money">$<span class="fit" data-value="10,000"><input id="mCapital" value="10,000" size="1" inputmode="numeric" autocomplete="off" aria-label="Starting money in dollars"></span></span>
           <span id="mSymWrap">in <span class="slot"><span class="slot-text" id="mSymText"></span><select id="mSym" aria-label="Stock or fund"></select></span></span>
           <span class="slot"><span class="slot-text" id="mPeriodText"></span><select id="mPeriod" aria-label="Years to test">
             <option value="all">All years (2001 onward)</option>
@@ -307,7 +307,7 @@
         <li>Install the <b>ntfy</b> app (App Store or Google Play), or open <a href="https://ntfy.sh/app" target="_blank" rel="noopener">ntfy.sh/app</a> in a browser.</li>
         <li>Press <b>Make a private channel name</b> below. Anyone who knows the name can read the alerts, so keep it to yourself.</li>
         <li>In the app, press <b>+</b> and subscribe to that exact name, then press <b>Send a test</b>.</li>
-        <li>For the daily bot: add it as a GitHub secret named <code>NTFY_TOPIC</code> on <a href="https://github.com/Just-Rice/trading-lab/settings/secrets/actions" target="_blank" rel="noopener">the secrets page</a>.</li>
+        <li>For the daily robot: add it as a GitHub secret named <code>NTFY_TOPIC</code> on <a href="https://github.com/Just-Rice/trading-lab/settings/secrets/actions" target="_blank" rel="noopener">the secrets page</a>.</li>
       </ol>
       <div class="row3">
         <label class="fld grow"><span>Channel name</span><input id="ntfyTopic" autocomplete="off" spellcheck="false" placeholder="tradinglab-…"></label>
@@ -336,7 +336,7 @@
 
       <details class="fold acct" id="alpacaCard">
         <summary><span>Alpaca: practice trading account</span><span class="pill" id="alpStatus">Not connected</span></summary>
-        <p class="hint">Needed to send orders to a practice account and for the daily bot. It can also supply live prices.</p>
+        <p class="hint">Needed to send orders to a practice account and for the daily robot. It can also supply live prices.</p>
         <details id="alpHelp">
           <summary>How to get a free Alpaca practice key (about 3 minutes)</summary>
           <ol>

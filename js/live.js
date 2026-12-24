@@ -824,7 +824,7 @@
   async function sellThere() {
     if (!alp) {
       setItem({ id: 'alpaca', name: ACCT, detail: "Not connected in this browser", tag: 'Not checked', on: !!loadKeys(),
-        what: "This page couldn't reach your practice account, so nothing was sold there.", alt: 'You can also sell from the Alpaca app.', btn: 'Connect Alpaca', run: () => showCard('alpacaCard') });
+        what: "This page couldn't reach your practice account, so nothing was sold there.", alt: 'Once it connects, this page sells what is there straight away. You can also sell from the Alpaca app.', btn: 'Connect Alpaca', run: () => showCard('alpacaCard') });
       return;
     }
     try {
@@ -846,7 +846,7 @@
     try { await TLAlpaca.sellAll(alp, sym); } catch (e) {
       // Already gone: it sold between the two calls.
       if (e.status === 404) { off(id, name, `Sold at ${shortClock()}`); return; }
-      stuck(`Sale refused at ${shortClock()}`, `Your ${sym} shares did not sell. Alpaca said: ${e.message}. An old order may still have hold of them, and it usually lets go within a minute.`); return;
+      stuck(`Sale refused at ${shortClock()}`, `Your ${sym} shares did not sell. Alpaca said: ${e.message}.${/insufficient|held/i.test(e.message) ? ' An old order may still have hold of them, and it usually lets go within a minute.' : ''}`); return;
     }
     if (W) W.justSold = true;
     try {
@@ -872,7 +872,7 @@
     } else {
       stop.paused = !!stop.asked || stop.paused;
       off('robot', 'Daily robot', stop.asked ? `Paused at ${shortClock()}` : 'It was already off');
-      stop.asked = false;
+      stop.asked = false; TLNotice.clear('missed');
     }
   }
   function changeRobot(enabled) {
@@ -892,7 +892,8 @@
     el.classList.toggle('hidden', !stop);
     $('killBtn').classList.toggle('hidden', !!stop);
     if (!stop) { el.innerHTML = ''; return; }
-    const on = stop.items.filter(x => x.on), n = on.length, first = on.find(x => x.run) || on[0], done = !n && !stop.busy;
+    // Shares first: the daily robot can wait until its next run.
+    const on = stop.items.filter(x => x.on).sort((a, b) => (a.id === 'robot') - (b.id === 'robot')), n = on.length, first = on.find(x => x.run) || on[0], done = !n && !stop.busy;
     const later = stop.items.some(x => x.tag === 'Sells at the open');
     el.innerHTML = '';
     const big = h('div', { class: 'stop-now' + (done ? ' done' : ''), 'aria-live': 'polite' },

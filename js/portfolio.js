@@ -429,12 +429,12 @@
     delete st.builtin; st.id = A.newId('p'); st.name = `${A.shortName(st)}, new settings`;
     const off = () => { S.portfolios = S.portfolios.filter(p => p.id !== st.id); changed(); }, changed = () => { A.persist(); fillSelect(); };
     S.portfolios.push(st); changed(); A.setExam('portfolio', false);
-    TLNotice.show({ title: 'Kept the original settings.', body: `The new ones are in My robots as "${st.name}".`, actions: [{ label: 'Undo', run: () => { off(); backToExam(); } }] });
+    TLNotice.show({ title: 'Kept the original settings.', body: `The new ones are in My robots as "${st.name}".`, brief: true, actions: [{ label: 'Undo', run: () => { off(); backToExam(); } }] });
   }
   function useNew() {
     const before = S.pf.strat, put = (st) => { S.pf.strat = st; A.persist(); renderControls(); refresh(); };
     put(withNew(pfResult.pick.values)); A.setExam('portfolio', false);
-    TLNotice.show({ title: `${A.shortName(before)} now uses the new settings.`, body: valuesText(pfResult.strat, pfResult.pick.values), actions: [{ label: 'Undo', run: () => { put(before); backToExam(); } }] });
+    TLNotice.show({ title: `${A.shortName(before)} now uses the new settings.`, body: valuesText(pfResult.strat, pfResult.pick.values), brief: true, actions: [{ label: 'Undo', run: () => { put(before); backToExam(); } }] });
   }
   function examMore(el) {
     const R = pfResult, G = TL.GOALS[R.goal];
@@ -460,7 +460,7 @@
       if (existing >= 0) { const before = S.portfolios[existing]; S.portfolios[existing] = st; TLNotice.show({ title: `Saved your changes to "${st.name}".`, brief: true, actions: [{ label: 'Undo', run: () => { S.portfolios = S.portfolios.map(p => p.id === before.id ? before : p); useStrategy(before, before.id); } }] }); }
       else {
         st.id = A.newId('p');
-        if (TL.PORTFOLIOS.some(p => p.name === st.name)) st.name += ' (my version)';
+        if (TL.PORTFOLIOS.some(p => p.name === st.name)) st.name += ', my version';
         S.portfolios.push(st); S.pf.stratId = st.id; S.pf.strat = TL.clone(st);
         TLNotice.show({ title: `"${st.name}" is in My robots.`, brief: true, actions: [{ label: 'See it', run: () => A.showTab('saved') }] });
       }

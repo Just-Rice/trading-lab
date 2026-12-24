@@ -1,5 +1,5 @@
-/* Charts: the results panel (score tiles, price + money charts, replay, trade list)
- * and the auto-tuner's heatmap. Uses lightweight-charts for the time-series charts. */
+/* Charts: the results panel (money chart, price chart, replay, trade list)
+ * and the search's heatmap. Uses lightweight-charts for the time-series charts. */
 (function () {
   'use strict';
   const LWC = window.LightweightCharts;
@@ -28,7 +28,7 @@
       autoSize: true,
       layout: { background: { type: 'solid', color: css('--surface') }, textColor: css('--muted'), fontFamily: FONT, fontSize: 12 },
       grid: { vertLines: { visible: false }, horzLines: { color: css('--grid') } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.06 } },
+      rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.08, bottom: 0.06 } },
       timeScale: { borderColor: css('--axis'), rightOffset: 2, minBarSpacing: 0.05 },
       crosshair: { mode: 0, vertLine: { color: css('--axis'), labelBackgroundColor: css('--ink') }, horzLine: { color: css('--axis'), labelBackgroundColor: css('--ink') } },
       localization: { priceFormatter: (p) => p >= 1000 ? Math.round(p).toLocaleString('en-US') : p.toFixed(2) },
@@ -418,7 +418,8 @@
       <div class="l-out"></div></details>`;
     const btn = el.querySelector('.l-run'), prog = el.querySelector('.l-prog'), out = el.querySelector('.l-out');
     btn.onclick = async () => {
-      const job = await makeJob();
+      let job;
+      try { job = await makeJob(); } catch (e) { prog.textContent = e.message; return; }
       if (!job) return;
       btn.disabled = true; prog.textContent = 'Starting…'; out.innerHTML = '';
       const w = new Worker('js/tuner-worker.js');
