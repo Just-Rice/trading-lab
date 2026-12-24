@@ -38,7 +38,8 @@
     }
     const s = await A.loadSeries(pick.sym);
     let from;
-    if (pick.start) from = TL.indexOnOrAfter(s, A.isoToDay(pick.start));
+    // Not day 0: the robot's backtest starts on day 1 at the earliest, so its money would show a day ahead.
+    if (pick.start) from = Math.max(1, TL.indexOnOrAfter(s, A.isoToDay(pick.start)));
     else from = TL.WARM + 60 + Math.floor(Math.random() * Math.max(1, s.n - pick.days - TL.WARM - 62));
     const to = Math.min(s.n - 1, from + pick.days);
     const robot = A.getStrategy(robotId);

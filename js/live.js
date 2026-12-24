@@ -425,7 +425,8 @@
 
   function currentPosition() {
     if (!W) return null;
-    if (W.dest === 'alpaca') return W.alpPos ? { entryDay: W.alpPos.entryDay, entryPrice: W.alpPos.entryPrice, peakHigh: W.alpPos.peakHigh, peakClose: W.alpPos.peakClose } : null;
+    // The saved entry itself, so the highs that evaluate() records stick (the trailing stop needs them).
+    if (W.dest === 'alpaca') return W.alpPos || null;
     if (acct.shares > 0 && acct.sym === W.sym) return acct.pos;
     return null;
   }
@@ -501,6 +502,7 @@
       if (!p) { if (W.alpPos && !W.justSold) log(`Alpaca shows no ${esc(W.sym)} position now (a stop-loss or take-profit order may have filled).`); W.justSold = false; W.alpPos = null; delete all[W.sym]; }
       else {
         const e = all[W.sym] || { entryDay: todayDay(), entryPrice: +p.avg_entry_price, peakHigh: +p.avg_entry_price, peakClose: +p.avg_entry_price };
+        if (W.alpPos) { e.peakHigh = Math.max(e.peakHigh, W.alpPos.peakHigh || 0); e.peakClose = Math.max(e.peakClose, W.alpPos.peakClose || 0); }
         e.qty = +p.qty; e.entryPrice = +p.avg_entry_price; all[W.sym] = e; W.alpPos = e;
       }
       saveEntries(all);
@@ -742,9 +744,8 @@
     $('wStop').onclick = () => stopWatch();
     $('wReset').onclick = () => { acct = freshAcct(); saveAcct(); renderWatchAccount(); A.toast(`Pretend account reset to ${fmt.money(acct.start)}.`); };
     $('acctRefresh').onclick = () => alp ? refreshAccount() : A.toast('Connect your Alpaca key first.');
-    const orig = document.querySelector('[data-tab=live]');
-    orig.addEventListener('click', () => { renderForward(); renderBot(); fillAlgoSelect(); if (alp) refreshAccount(); refreshClock(); });
-    if (A.S.tab === 'live') { renderForward(); renderBot(); }
+    // Runs however the tab is opened: its tab button, the Home page's "Go live" card, or a link.
+    document.addEventListener('tl-show-live', () => { renderForward(); renderBot(); fillAlgoSelect(); if (alp) refreshAccount(); refreshClock(); });
     document.addEventListener('tl-forward', () => { fillAlgoSelect(); if (A.S.tab === 'live') renderForward(); else renderBotMaker(); });
     document.addEventListener('tl-strategies', fillAlgoSelect);
   }
